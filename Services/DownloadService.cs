@@ -1150,7 +1150,7 @@ public class DownloadService
         {
             if (qFormat != s.QualityFormat)
             {
-                Log(run, l.T("log.qualityUnavailable", qLabel));
+                Log(run, l.T("log.qualityFallback", qLabel));
             }
 
             // Format 5 = MP3 320 : le fichier n'est pas un FLAC, quoi qu'en disent les Paramètres.

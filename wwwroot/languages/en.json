@@ -216,7 +216,7 @@
   "log.labelNotFound": "Label not found",
   "log.fileExists": "File for track {0} already exists, skipping.",
   "log.downloadingTrack": "Downloading - {0} {1}...",
-  "log.qualityUnavailable": "Quality {0} unavailable — trying a lower quality...",
+  "log.qualityFallback": "Trying a lower quality: {0}...",
   "log.trackNotInQuality": "Track {0} not available in quality {1}.",
   "log.trackSampleOnly": "Track {0}: Qobuz only returns a 30 s preview in {1} quality (insufficient rights).",
   "log.qualityFailed": "Quality {0} failed after {1} attempts: {2}",

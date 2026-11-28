@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Journal de téléchargement : au passage à une qualité inférieure, la ligne de repli déclarait
+  « indisponible » la qualité qui allait être essayée, avant même de l'avoir demandée. Elle annonce
+  désormais l'essai (« Essai en qualité inférieure : FLAC 24bit/96kHz... ») ; l'issue de la
+  qualité précédente reste indiquée sur la ligne d'avant. Le repli lui-même ne change pas.
+
 ## [1.10.1] - 2026-11-28
 
 ### Added
