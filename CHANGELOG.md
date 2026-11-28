@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-11-28
+
 ### Added
 - **Retour dans l'application Android après la connexion Qobuz** : une fois le compte connecté sur
   qobuz.com, le navigateur du téléphone rouvre aussitôt l'application, et propose un bouton
