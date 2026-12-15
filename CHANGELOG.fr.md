@@ -1,9 +1,12 @@
 # Changelog
 
-All notable changes to QBDL.Web (formerly QobuzDLX.Web) are documented in this file.
+[English](CHANGELOG.md) | **Français**
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Toutes les évolutions notables de QBDL.Web (anciennement QobuzDLX.Web) sont consignées dans ce
+fichier.
+
+Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
