@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-15
+
 ### Fixed
 - Journal de téléchargement : au passage à une qualité inférieure, la ligne de repli déclarait
   « indisponible » la qualité qui allait être essayée, avant même de l'avoir demandée. Elle annonce
