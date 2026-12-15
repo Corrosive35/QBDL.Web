@@ -1,5 +1,7 @@
 # Changelog
 
+**English** | [Français](CHANGELOG.fr.md)
+
 All notable changes to QBDL.Web (formerly QobuzDLX.Web) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -10,452 +12,429 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.10.2] - 2026-12-15
 
 ### Fixed
-- Journal de téléchargement : au passage à une qualité inférieure, la ligne de repli déclarait
-  « indisponible » la qualité qui allait être essayée, avant même de l'avoir demandée. Elle annonce
-  désormais l'essai (« Essai en qualité inférieure : FLAC 24bit/96kHz... ») ; l'issue de la
-  qualité précédente reste indiquée sur la ligne d'avant. Le repli lui-même ne change pas.
-- Écran de connexion : l'identifiant et le mot de passe remplis automatiquement au chargement de la
-  page s'effaçaient souvent, et les textes indicatifs réapparaissaient. Le démarrage de Blazor
-  remplaçait les champs déjà remplis par des champs neufs. Sans compte connecté, la page est
-  désormais rendue sans Blazor : le déverrouillage et la création du premier compte sont de simples
-  formulaires, et leurs champs restent remplis.
+- Download log: when falling back to a lower quality, the fallback line declared the quality about
+  to be tried "unavailable", before it had even been requested. It now announces the attempt
+  ("Trying a lower quality: FLAC 24bit/96kHz..."); the outcome of the previous quality is still
+  reported on the line before. The fallback itself is unchanged.
+- Sign-in screen: the username and password filled in automatically when the page loaded were
+  often wiped, and the placeholders reappeared. Blazor's startup replaced the already-filled
+  fields with new ones. With no account signed in, the page is now rendered without Blazor:
+  unlocking and creating the first account are plain forms, and their fields stay filled.
 
 ## [1.10.1] - 2026-11-28
 
 ### Added
-- **Retour dans l'application Android après la connexion Qobuz** : une fois le compte connecté sur
-  qobuz.com, le navigateur du téléphone rouvre aussitôt l'application, et propose un bouton
-  « Revenir à l'application » si cette ouverture automatique est bloquée. Il faut l'application
-  1.3.0 ou suivante ; avec une version antérieure, la page invite à revenir dans l'application.
+- **Back to the Android app after the Qobuz sign-in**: once the account is signed in on
+  qobuz.com, the phone's browser reopens the app right away, and offers a "Back to the app"
+  button if that automatic reopening is blocked. This requires app 1.3.0 or later; with an
+  earlier version, the page asks you to go back to the app.
 
 ### Fixed
-- Connexion Qobuz lancée depuis l'application Android : la page de retour proposait « Ouvrir
-  QBDL », qui menait à l'écran de connexion QBDL du navigateur du téléphone au lieu de
-  l'application.
-- De retour dans l'application Android après la connexion Qobuz, l'écran de connexion ne se
-  rechargeait pas, et il fallait toucher le bouton une seconde fois. Il se recharge désormais au
-  retour, comme l'écran d'attente des comptes non administrateurs.
+- Qobuz sign-in started from the Android app: the return page offered "Open QBDL", which led to
+  the QBDL sign-in screen in the phone's browser instead of the app.
+- Back in the Android app after the Qobuz sign-in, the sign-in screen did not reload, and the
+  button had to be tapped a second time. It now reloads on return, like the waiting screen of
+  non-administrator accounts.
 
 ## [1.10.0] - 2026-11-24
 
 ### Added
-- **« Se connecter avec Qobuz »** : l'administrateur se connecte sur la page de Qobuz, comme dans
-  le lecteur web, puis revient dans QBDL avec le compte connecté. QBDL ne voit jamais le mot de
-  passe. Dans l'application Android, cette page s'ouvre dans le navigateur du téléphone ; la page
-  de connexion restée ouverte dans l'application se recharge quand la connexion aboutit. Le retour
-  arrive sur une nouvelle adresse, `/auth/qobuz/callback`, valable une seule fois et dix minutes.
-  Aucune adresse n'est à configurer : c'est celle par laquelle QBDL est ouvert. Au bureau, on
-  revient directement dans l'application, dont la barre latérale nomme le compte ; dans le
-  navigateur du téléphone, une page nomme le compte connecté. qobuz.com redonne sans rien demander
-  le compte déjà ouvert dans le navigateur : la page de connexion rappelle de s'en déconnecter
-  avant de changer de compte. La connexion par jeton reste disponible en secours, dans un second
-  cadre : les deux sont côte à côte sur ordinateur, empilés sur mobile.
+- **"Sign in with Qobuz"**: the administrator signs in on the Qobuz page, as in the web player,
+  then comes back to QBDL with the account connected. QBDL never sees the password. In the
+  Android app, this page opens in the phone's browser; the sign-in page left open in the app
+  reloads once the sign-in succeeds. The return lands on a new address, `/auth/qobuz/callback`,
+  valid once and for ten minutes. There is no address to configure: it is the one QBDL was opened
+  with. On desktop, you land straight back in the app, whose sidebar names the account; in the
+  phone's browser, a page names the connected account. qobuz.com hands back the account already
+  signed in in the browser without asking: the sign-in page reminds you to sign out of it before
+  switching accounts. Token sign-in remains available as a fallback, in a second panel: the two
+  sit side by side on desktop and are stacked on mobile.
 
 ### Changed
-- **Fin de la connexion par e-mail et mot de passe** : Qobuz la refuse aux applications tierces
-  depuis avril 2026 environ, même avec des identifiants corrects, et la page affichait
-  « Identifiants invalides ». « Se connecter avec Qobuz » la remplace. L'e-mail enregistré par une
-  version précédente est effacé à la connexion suivante. Un refus de Qobuz est journalisé avec son
-  code et son message, sans jamais le code de retour ni le jeton.
+- **End of email and password sign-in**: Qobuz has been refusing it to third-party apps since
+  around April 2026, even with correct credentials, and the page showed "Invalid credentials".
+  "Sign in with Qobuz" replaces it. The email saved by a previous version is erased at the next
+  sign-in. A refusal from Qobuz is logged with its code and message, never with the authorization
+  code or the token.
 
 ### Fixed
-- Textes indicatifs des champs : le champ identifiant de l'écran de connexion à QBDL n'en avait
-  pas, ni aucun champ de l'écran de création du premier administrateur (identifiant, mot de passe,
-  confirmation).
-- Recherche : la flèche des listes de tri ne chevauche plus le texte (« Pertinence » dans l'onglet
-  Artistes). Les quatre listes avaient perdu la place réservée à la flèche.
+- Field placeholders: the username field of the QBDL sign-in screen had none, nor did any field
+  of the first-administrator creation screen (username, password, confirmation).
+- Search: the arrow of the sort lists no longer overlaps the text ("Relevance" in the Artists
+  tab). All four lists had lost the space reserved for the arrow.
 
 ## [1.9.0] - 2026-11-23
 
 ### Added
-- **PUID et PGID** : l'application peut tourner sous un autre utilisateur que 1000:1000, par
-  exemple `PUID=99` et `PGID=100` (nobody:users) sous Unraid. Le démarrage reprend `/config` et le
-  dossier `/downloads` pour cet utilisateur, comme il le faisait pour 1000. Sans ces variables,
-  rien ne change. Une valeur invalide ou 0 (root) empêche le démarrage, avec un message clair.
-  Quand une installation existante change d'utilisateur (de 1000 à 99:100, par exemple), ce que
-  l'ancien possédait dans `/downloads` passe au nouveau, une seule fois et sans toucher aux droits,
-  pour que les nouveaux albums puissent s'écrire dans les dossiers d'artistes existants.
-- **Gabarit Unraid** pour Community Applications : `ca_profile.xml` et `templates/qbdl-web.xml`.
+- **PUID and PGID**: the app can run as a user other than 1000:1000, for example `PUID=99` and
+  `PGID=100` (nobody:users) on Unraid. Startup hands `/config` and the `/downloads` folder over
+  to that user, as it did for 1000. Without these variables, nothing changes. An invalid value or
+  0 (root) prevents startup, with a clear message. When an existing installation changes user
+  (from 1000 to 99:100, for example), what the previous user owned in `/downloads` passes to the
+  new one, once and without touching permissions, so that new albums can be written into existing
+  artist folders.
+- **Unraid template** for Community Applications: `ca_profile.xml` and `templates/qbdl-web.xml`.
 
 ### Changed
-- Le compte système de l'image s'appelle désormais `qbdl` (auparavant `qbdlx`), avec le même UID
-  et GID 1000. La propriété des fichiers, qui se règle sur l'UID, ne change pas : seul un
-  conteneur lancé avec `--user qbdlx` (par le nom) doit passer à `--user qbdl` ou `--user 1000`.
+- The image's system account is now called `qbdl` (previously `qbdlx`), with the same UID and GID
+  1000. File ownership, which follows the UID, does not change: only a container started with
+  `--user qbdlx` (by name) needs to switch to `--user qbdl` or `--user 1000`.
 
 ## [1.8.1] - 2026-11-22
 
 ### Fixed
-- **Mobile** : plus de cadre bleu au tapotement, ni de menu de lien à l'appui long, et
-  l'interface n'est plus sélectionnable par erreur ; les champs, le journal et les erreurs le
-  restent. Un léger retour en verre marque désormais l'appui sur les boutons, onglets et liens.
-- Sur un écran de 380 px de large ou moins, le bouton Télécharger des pistes avait perdu son
-  icône.
+- **Mobile**: no more blue box on tap, no link menu on long press, and the interface can no
+  longer be selected by mistake; fields, the log and errors still can. A light glass feedback now
+  marks presses on buttons, tabs and links.
+- On a screen 380 px wide or less, the Download button of tracks had lost its icon.
 
 ## [1.8.0] - 2026-11-22
 
 ### Added
-- **Image de développement `:dev`.** Chaque push sur la branche `dev` construit, teste puis publie
-  `thimble9057/qobuzdlx.web:dev` (amd64 et arm64). Elle ne publie jamais `latest` ni de tag de
-  version. Une image dev s'annonce `1.8.0-dev+<commit>` dans la barre latérale et dans `/healthz` ;
-  une release continue d'afficher la version seule.
-- **Barre d'onglets sur mobile** : Recherche, Téléchargement (avec le nombre d'éléments restants),
-  Paramètres, et Utilisateurs pour un administrateur. Elle remplace le menu latéral escamotable et
-  se retire pendant la saisie au clavier. Langue, déconnexion et version passent en bas des
-  Paramètres.
-- **Mini-carte « En cours »** dans la barre latérale du bureau : pochette, titre et progression du
-  téléchargement en cours.
-- **Police Space Grotesk**, seule police de l'interface (titres et texte), auto-hébergée dans
-  `wwwroot/fonts` avec sa licence SIL OFL 1.1 : aucune requête vers un service tiers. Échelle
-  resserrée : titres de page de 27 à 34 px, texte courant à 14 px, graisses de 400 à 600.
-  Chiffres tabulaires pour les valeurs qui changent en direct (pourcentages, compteurs, débit).
+- **`:dev` development image.** Every push to the `dev` branch builds, tests and then publishes
+  `thimble9057/qobuzdlx.web:dev` (amd64 and arm64). It never publishes `latest` or a version tag.
+  A dev image reports itself as `1.8.0-dev+<commit>` in the sidebar and in `/healthz`; a release
+  still shows the version alone.
+- **Tab bar on mobile**: Search, Downloads (with the number of remaining items), Settings, and
+  Users for an administrator. It replaces the collapsible side menu and steps aside while typing
+  on the keyboard. Language, sign-out and version move to the bottom of Settings.
+- **"Now downloading" mini card** in the desktop sidebar: cover, title and progress of the current
+  download.
+- **Space Grotesk font**, the only font of the interface (headings and text), self-hosted in
+  `wwwroot/fonts` with its SIL OFL 1.1 license: no request to a third-party service. Tighter
+  scale: page titles from 27 to 34 px, body text at 14 px, weights from 400 to 600. Tabular
+  figures for values that change live (percentages, counters, throughput).
 
 ### Changed
-- **Nouvelle interface, première étape : les fondations.** Fond nuit gravé de sillons de disque,
-  verre dépoli, actions en blanc ; le rose-rouge disparaît. Les pages gardent leur disposition en
-  attendant leur refonte, page par page.
-- **Barre latérale du bureau redessinée** : navigation avec icônes, puis bloc Session en bas
-  (compte, compte Qobuz et abonnement, langue, déconnexion, version).
-- **Reconnexion discrète** : un bandeau en haut de page remplace l'écran plein. Mêmes messages, et
-  le bouton « Recharger » est disponible dès la première tentative.
-- **Recherche en grille.** Les albums s'affichent en grandes pochettes (deux colonnes sur
-  téléphone), avec sous chacune titre, artiste, date, pistes, format, et une capsule « choisir |
-  Télécharger ». « Dans la file » et « Déjà téléchargé » restent visibles. Pistes et artistes en
-  listes denses ; un artiste déplié montre sa discographie en grille, avec « Tout télécharger ».
-  La barre de sélection ne masque plus la dernière rangée.
-- **Téléchargement.** Carte « En cours » avec la pochette et le disque qui en sort (il tourne
-  pendant le téléchargement, sauf si l'appareil demande moins d'animations), grand pourcentage et
-  un segment par piste pour les albums et playlists. File avec badges d'état et boutons ronds ;
-  Annuler et Passer passent dans la carte « En cours ». Journal à côté de la file sur grand écran.
-- **Paramètres** en colonnes (trois au bureau), **Utilisateurs** et écrans de **connexion**
-  habillés dans le nouveau style ; les formulaires de connexion ne changent pas.
-- **Fond animé par les pages** : les pochettes affichées (résultats, file) tapissent le fond, en
-  gris et floutées.
-- **Nouvelle icône d'application**, aux couleurs de l'interface : une flèche posée sur les
-  sillons, pour l'onglet du navigateur comme pour l'écran d'accueil, aux bords arrondis là où le
-  système ne découpe pas l'icône.
+- **New interface, first step: the foundations.** A night background engraved with record
+  grooves, frosted glass, actions in white; the pink-red is gone. Pages keep their layout until
+  they are redesigned, one by one.
+- **Redesigned desktop sidebar**: navigation with icons, then a Session block at the bottom
+  (account, Qobuz account and subscription, language, sign-out, version).
+- **Discreet reconnection**: a banner at the top of the page replaces the full screen. Same
+  messages, and the "Reload" button is available from the first attempt.
+- **Search as a grid.** Albums are shown as large covers (two columns on a phone), each with
+  title, artist, date, tracks, format, and a "choose | Download" pill underneath. "In queue" and
+  "Already downloaded" remain visible. Tracks and artists in dense lists; an expanded artist shows
+  their discography as a grid, with "Download all". The selection bar no longer hides the last
+  row.
+- **Downloads.** A "Now downloading" card with the cover and the record sliding out of it (it
+  spins during the download, unless the device asks for reduced motion), a large percentage and
+  one segment per track for albums and playlists. Queue with status badges and round buttons;
+  Cancel and Skip move into the "Now downloading" card. Log next to the queue on large screens.
+- **Settings** in columns (three on desktop), **Users** and **sign-in** screens restyled in the
+  new look; the sign-in forms do not change.
+- **Background driven by the pages**: the covers on display (results, queue) line the background,
+  greyed and blurred.
+- **New app icon**, in the interface colors: an arrow resting on the grooves, for the browser tab
+  as for the home screen, with rounded corners where the system does not crop the icon.
 
 ### Fixed
-- **Plantage en boucle au démarrage quand le dossier de configuration n'existait pas sur
-  l'hôte.** Docker le créait au nom de root, et l'application, qui tourne en `qbdlx` (UID 1000),
-  ne pouvait pas y écrire. L'image démarre désormais en root le temps de reprendre `/config` et le
-  seul dossier `/downloads` (jamais son contenu), puis lance l'application en `qbdlx`. Rien ne
-  change quand les droits sont déjà bons, ni quand le conteneur est lancé avec `--user`. Si la
-  correction est impossible (partage réseau, par exemple), un message indique la commande
-  `chown` à lancer sur l'hôte.
-- Dans les Paramètres, cliquer sur le libellé d'une case la coche désormais (il n'y était pas
-  relié).
-- Les variables de modèle (Paramètres → Modèles) se copient aussi au clavier.
-- Focus clavier visible sur tous les boutons ; la bascule FR | EN annonce la langue et son état.
-- **Image testée avant publication.** Avant de publier, la construction démarre l'image, vérifie
-  que `/healthz` annonce `QBDL.Web` avec la version attendue et que la page d'accueil répond. En
-  cas d'échec, elle affiche les journaux du conteneur et ne publie rien.
+- **Crash loop at startup when the configuration folder did not exist on the host.** Docker
+  created it as root, and the app, which runs as `qbdlx` (UID 1000), could not write to it. The
+  image now starts as root just long enough to take over `/config` and the `/downloads` folder
+  alone (never its contents), then starts the app as `qbdlx`. Nothing changes when permissions
+  are already right, nor when the container is started with `--user`. If the fix is impossible (a
+  network share, for example), a message gives the `chown` command to run on the host.
+- In Settings, clicking a checkbox's label now ticks it (it was not linked to it).
+- Template variables (Settings → Templates) can also be copied with the keyboard.
+- Visible keyboard focus on every button; the FR | EN toggle announces the language and its
+  state.
+- **Image tested before publishing.** Before publishing, the build starts the image, checks that
+  `/healthz` reports `QBDL.Web` with the expected version and that the home page responds. On
+  failure, it prints the container logs and publishes nothing.
 
 ## [1.7.0] - 2026-11-16
 
 ### Added
-- **Comptes utilisateurs.** L'instance n'a plus un mot de passe unique mais des comptes, gérés par un
-  ou plusieurs administrateurs depuis la nouvelle page **Utilisateurs** : création, renommage, rôle,
-  réinitialisation du mot de passe, dossier de téléchargement, suppression. Supprimer un compte ne
-  supprime aucun fichier.
-  - **Un seul compte Qobuz, partagé.** L'administrateur le connecte ; tous les utilisateurs
-    téléchargent avec. Tant qu'il n'est pas connecté, les autres voient un message d'attente.
-  - **Un dossier par utilisateur**, fixé par l'administrateur (`/downloads/<identifiant>` par défaut)
-    et en lecture seule pour l'utilisateur. Le serveur refuse `/` et tout chemin sous `/config` :
-    un modèle de nom ne peut pas aller écraser `users.json`.
-  - **Des réglages par utilisateur** : qualité, modèles, étiquetage, pochettes, options avancées.
-  - **Une langue par utilisateur**, enregistrée sur le compte — journal de téléchargement compris.
-    Avant la connexion, la langue suit le choix fait sur l'écran, sinon le navigateur.
-  - **Une file par utilisateur**, que lui seul voit et pilote, avec sa progression et son journal.
-- **Téléchargements en parallèle.** Chaque utilisateur télécharge en même temps que les autres, sans
-  attendre son tour. Au sein d'une même file, les éléments restent traités un par un, dans l'ordre.
-- **Changement de son propre mot de passe**, dans Paramètres → *Mon compte*. Les autres appareils de
-  ce compte sont déconnectés ; celui qui fait le changement reste connecté.
-- **Écran « Créer le compte administrateur »** à la première visite d'une instance sans compte.
+- **User accounts.** The instance no longer has a single password but accounts, managed by one or
+  more administrators from the new **Users** page: creation, renaming, role, password reset,
+  download folder, deletion. Deleting an account deletes no files.
+  - **A single, shared Qobuz account.** The administrator connects it; all users download with
+    it. Until it is connected, the others see a waiting message.
+  - **One folder per user**, set by the administrator (`/downloads/<username>` by default) and
+    read-only for the user. The server refuses `/` and any path under `/config`: a naming
+    template cannot overwrite `users.json`.
+  - **Per-user settings**: quality, templates, tagging, artwork, advanced options.
+  - **One language per user**, saved on the account — download log included. Before signing in,
+    the language follows the choice made on the screen, otherwise the browser's.
+  - **One queue per user**, which only they see and control, with its own progress and log.
+- **Parallel downloads.** Each user downloads at the same time as the others, without waiting
+  their turn. Within a single queue, items are still processed one at a time, in order.
+- **Changing your own password**, in Settings → *My account*. The account's other devices are
+  signed out; the one making the change stays signed in.
+- **"Create the administrator account" screen** on the first visit to an instance with no
+  account.
 
 ### Changed
-- **Le projet devient QBDL.Web.** Le nom affiché passe à « QBDL » (titre, logo, écran d'accueil
-  du téléphone), le projet et ses espaces de noms à `QBDL.Web`, et `/healthz` répond
-  `"app": "QBDL.Web"` — QobuzDL.Remote accepte les deux noms. Rien ne change côté Docker : même
-  image, même conteneur, même volume `/config`. Les identifiants persistants restent eux aussi
-  inchangés (cookie `qbdlx_access`, `window.qbdlxResume()`, utilisateur `qbdlx`, dossier
-  `qbdlx-temp`, fichiers de `/config`). Le nom d'application Data Protection change avec le projet :
-  sans effet supplémentaire, la reconnexion par appareil étant déjà imposée par cette version.
-- **Échecs de connexion Qobuz explicites.** L'échec de la récupération automatique des
-  identifiants d'application n'est plus avalé avant un repli silencieux : il s'affiche, et il est
-  journalisé en *warning*, visible dans `docker logs` — sans jeton, secret ni mot de passe. Un jeton
-  refusé par Qobuz a son propre message : invalide, expiré ou émis pour une autre application, la
-  réponse ne permettant pas de les distinguer, avec les trois façons d'en sortir (e-mail, jeton
-  copié depuis play.qobuz.com, identifiants personnalisés correspondants).
-- **Migration automatique depuis la 1.6.** Avec un mot de passe d'accès, il devient celui d'un compte
-  administrateur nommé **`admin`**, qui reprend les réglages, le dossier et la langue de l'instance.
-  Sans mot de passe, ces réglages attendent le premier administrateur créé, qui en hérite. Une copie
-  de l'ancienne configuration est conservée : `settings.json.pre-1.7.0.bak`.
-- **Une reconnexion par appareil** après la mise à jour : les cookies de la 1.6 ne désignent aucun
-  compte et sont refusés.
-- **« Déconnexion » déconnecte de l'application, et d'elle seule.** Elle vidait jusqu'ici le compte
-  Qobuz — ce qui couperait désormais tout le monde. La déconnexion du compte Qobuz est passée dans
-  Paramètres → *Compte Qobuz*, réservée aux administrateurs et confirmée par un second clic.
-- **La bascule FR | EN recharge la page.** La langue est fixée à chaque requête ; ce rechargement ne
-  redemande pas le mot de passe, la connexion vivant dans un cookie depuis la 1.6.0.
-- **La recherche n'est plus partagée** : chacun retrouve la sienne d'une page à l'autre.
+- **The project becomes QBDL.Web.** The displayed name changes to "QBDL" (title, logo, phone home
+  screen), the project and its namespaces to `QBDL.Web`, and `/healthz` answers
+  `"app": "QBDL.Web"` — QobuzDL.Remote accepts both names. Nothing changes on the Docker side:
+  same image, same container, same `/config` volume. Persistent identifiers stay unchanged too
+  (`qbdlx_access` cookie, `window.qbdlxResume()`, `qbdlx` user, `qbdlx-temp` folder, files in
+  `/config`). The Data Protection application name changes with the project: with no further
+  effect, since this version already requires signing in again on each device.
+- **Explicit Qobuz sign-in failures.** A failure to retrieve the app credentials automatically is
+  no longer swallowed before a silent fallback: it is displayed, and logged as a *warning*,
+  visible in `docker logs` — without token, secret or password. A token refused by Qobuz has its
+  own message: invalid, expired or issued for another app, since the response does not tell them
+  apart, with the three ways out (email, token copied from play.qobuz.com, matching custom
+  credentials).
+- **Automatic migration from 1.6.** With an access password, it becomes the password of an
+  administrator account named **`admin`**, which takes over the instance's settings, folder and
+  language. Without a password, these settings wait for the first administrator created, who
+  inherits them. A copy of the old configuration is kept: `settings.json.pre-1.7.0.bak`.
+- **Sign in again on each device** after the update: 1.6 cookies point to no account and are
+  refused.
+- **"Log out" signs out of the app, and of the app only.** Until now it cleared the Qobuz account
+  — which would now cut everyone off. Signing out of the Qobuz account has moved to Settings →
+  *Qobuz account*, restricted to administrators and confirmed by a second click.
+- **The FR | EN toggle reloads the page.** The language is set on each request; this reload does
+  not ask for the password again, since the session has lived in a cookie since 1.6.0.
+- **Search is no longer shared**: everyone finds their own from one page to the next.
 
 ### Removed
-- La carte **« Mot de passe d'accès »** des Paramètres, et avec elle le mode sans mot de passe :
-  l'accès passe toujours par un compte.
-- **Les identifiants d'application intégrés au code.** Les couples `app_id` / `app_secret` de repli
-  disparaissent : la connexion repose sur la récupération automatique depuis le lecteur web Qobuz,
-  ou sur les identifiants personnalisés. Conséquence : un jeton émis pour une application absente
-  du lecteur web — le cas du quatrième couple ajouté en 1.5.1 — ne se connecte plus qu'avec les
-  identifiants personnalisés de cette application. Une session déjà établie n'est pas touchée :
-  elle réutilise les identifiants enregistrés dans `settings.json`, qui pré-remplissent aussi les
-  champs personnalisés.
-- **La lecture directe du secret dans le lecteur web**, dernier recours adopté sans validation : le
-  secret qu'elle renvoyait est refusé par Qobuz, et il figure déjà parmi les candidats testés.
+- The **"Access password"** card in Settings, and with it the password-less mode: access always
+  goes through an account.
+- **App credentials built into the code.** The fallback `app_id` / `app_secret` pairs are gone:
+  sign-in relies on automatic retrieval from the Qobuz web player, or on custom credentials. As a
+  result, a token issued for an app missing from the web player — the case of the fourth pair
+  added in 1.5.1 — now signs in only with that app's custom credentials. An existing session is
+  not affected: it reuses the credentials saved in `settings.json`, which also prefill the custom
+  fields.
+- **Reading the secret directly from the web player**, a last resort adopted without validation:
+  the secret it returned is refused by Qobuz, and it is already among the candidates tested.
 
 ### Fixed
-- **Une connexion Qobuz échouée ne laisse plus l'application à moitié connectée.** Un jeton refusé,
-  ou un jeton obtenu sans que le secret d'application soit trouvé, restait en mémoire : au
-  rechargement suivant, l'application paraissait connectée pour tous les utilisateurs, mais
-  recherches et téléchargements échouaient. Après un échec, les derniers identifiants valides
-  enregistrés sont rétablis — aucun sur une installation neuve.
-- **Un mauvais mot de passe Qobuz ne s'affiche plus comme une panne réseau.** Avec les identifiants
-  personnalisés, tout refus HTTP de Qobuz donnait « Impossible de joindre les serveurs Qobuz ».
+- **A failed Qobuz sign-in no longer leaves the app half signed in.** A refused token, or a token
+  obtained without the app secret being found, stayed in memory: on the next reload, the app
+  looked signed in for every user, but searches and downloads failed. After a failure, the last
+  valid saved credentials are restored — none on a fresh installation.
+- **A wrong Qobuz password no longer shows up as a network failure.** With custom credentials,
+  any HTTP refusal from Qobuz gave "Cannot reach the Qobuz servers".
 
 ### Security
-- **Champ App Secret masqué** dans les identifiants personnalisés. Il est pré-rempli depuis
-  `settings.json` : seul l'affichage est masqué, la valeur reste dans la page de l'administrateur.
-- **Les fragments du secret ne sont plus journalisés.** Une trace de débogage écrivait les trois
-  morceaux qui, mis bout à bout, redonnent le secret d'application.
-- **La langue ne s'écrit plus dans la configuration partagée sans être connecté.** Le sélecteur de
-  l'écran de verrouillage modifiait `settings.json` ; il ne pose plus qu'un cookie sur le navigateur
-  du visiteur.
-- **Un identifiant inexistant répond aussi lentement qu'un mauvais mot de passe** : la durée de la
-  réponse ne permet pas de dresser la liste des comptes.
-- **`users.json` est écrit de façon atomique**, et un fichier illisible bloque le démarrage plutôt
-  que de rouvrir l'écran de création d'administrateur au premier venu.
+- **App Secret field masked** in the custom credentials. It is prefilled from `settings.json`:
+  only the display is masked, the value remains in the administrator's page.
+- **Secret fragments are no longer logged.** A debug trace wrote the three pieces that, put end to
+  end, give back the app secret.
+- **The language is no longer written to the shared configuration without being signed in.** The
+  lock-screen selector modified `settings.json`; it now only sets a cookie on the visitor's
+  browser.
+- **A non-existent username responds as slowly as a wrong password**: the response time cannot
+  be used to list the accounts.
+- **`users.json` is written atomically**, and an unreadable file blocks startup rather than
+  reopening the administrator creation screen to whoever comes along.
 
 ## [1.6.0] - 2026-10-11
 
 ### Added
-- **Section « Compte » dans les Paramètres.** L'abonnement Qobuz y est affiché tel que le serveur
-  le voit : offre, date d'expiration, droits de streaming (Hi-Res, sans perte, avec perte) et pays
-  du compte. L'information est lue à la connexion, y compris **par jeton** — l'appel `user/get`
-  répond de la même façon dans les deux cas.
-  - Un bouton **« Actualiser »** relit la fiche sans passer par une déconnexion. C'est ce qu'il faut
-    cliquer après un renouvellement : il remet aussi la file d'attente en marche.
-- **Pastille dans la barre latérale** quand l'abonnement manque (« Sans abonnement ») ou qu'il a
-  expiré (« Expiré »). Elle mène d'un clic à la section « Compte ». Jusqu'ici, un compte sans
-  abonnement n'affichait *rien* à cet endroit : le libellé d'offre étant vide, la barre latérale
-  paraissait normale.
-- **Relecture de l'état du compte au démarrage.** Le jeton enregistré était réutilisé sans aucune
-  vérification : un abonnement arrivé à échéance restait invisible jusqu'au premier téléchargement.
-  L'appel est borné à 10 secondes et **ne conditionne pas l'accès** — si Qobuz est injoignable,
-  l'application démarre avec le dernier état connu.
+- **"Account" section in Settings.** The Qobuz subscription is shown there as the server sees it:
+  plan, expiry date, streaming rights (Hi-Res, lossless, lossy) and account country. The
+  information is read at sign-in, including **with a token** — the `user/get` call answers the
+  same way in both cases.
+  - A **"Refresh"** button rereads the account details without going through a sign-out. This is
+    what to click after a renewal: it also restarts the queue.
+- **Badge in the sidebar** when the subscription is missing ("No subscription") or has expired
+  ("Expired"). One click leads to the "Account" section. Until now, an account without a
+  subscription showed *nothing* there: with the plan label empty, the sidebar looked normal.
+- **Account status reread at startup.** The saved token was reused without any check: an expired
+  subscription stayed invisible until the first download. The call is capped at 10 seconds and
+  **does not gate access** — if Qobuz is unreachable, the app starts with the last known state.
 
 ### Fixed
-- **Un compte sans abonnement remplissait le journal de `FLAC stream not found at starting
-  position`**, une ligne par piste, sans jamais nommer la cause. Qobuz ne renvoie pas d'erreur dans
-  ce cas : l'appel aboutit avec un **extrait de 30 secondes en MP3**, que l'application téléchargeait
-  dans un fichier `.flac` avant de le confier à l'étiqueteur, qui n'y trouvait évidemment aucun flux
-  FLAC. L'extrait est désormais reconnu — explicitement (`sample`) ou par un type MIME qui ne
-  correspond pas à la qualité demandée — et l'élément échoue sur **« Abonnement requis ou expiré »**.
-  - La **file se bloque alors au premier élément** au lieu de dérouler toute la liste pour le même
-    résultat. Les éléments suivants restent *en attente*, prêts à repartir : il suffit d'actualiser
-    le compte depuis les Paramètres, ou de cliquer « relancer », pour que le traitement reprenne.
-  - Un extrait n'est plus réessayé : les deux tentatives suivantes renverraient le même extrait.
-    Une piste coûtait jusqu'à **douze appels** à l'API pour rien, elle en coûte au plus quatre.
-  - Un extrait sur une seule qualité ne bloque rien. Un compte sans Hi-Res en reçoit un pour le
-    24 bits puis est servi en FLAC 16 bits sans broncher : seul un extrait sur **toute** la chaîne,
-    MP3 320 compris, signe une absence de droits.
-- **Un MP3 pouvait être écrit dans un fichier `.flac`.** Lorsque toutes les qualités FLAC échouent
-  pour une piste, le téléchargement se replie sur le MP3 320 — mais l'extension était choisie avant
-  la première tentative, d'après la qualité demandée. Le fichier produit était donc mal nommé, et
-  l'étiqueteur, qui choisit son analyseur sur l'extension, y écrivait des commentaires Vorbis au
-  lieu de balises ID3. La réparation des sommes MD5, elle, lançait `flac` sur un MP3. L'extension
-  suit désormais la qualité réellement servie. Cas rare — il faut que les trois paliers FLAC
-  échouent — mais le fichier restait silencieusement inexploitable.
+- **An account without a subscription filled the log with `FLAC stream not found at starting
+  position`**, one line per track, without ever naming the cause. Qobuz returns no error in that
+  case: the call succeeds with a **30-second MP3 preview**, which the app downloaded into a
+  `.flac` file before handing it to the tagger, which of course found no FLAC stream in it. The
+  preview is now recognized — explicitly (`sample`) or by a MIME type that does not match the
+  requested quality — and the item fails with **"Subscription required or expired"**.
+  - The **queue then stops at the first item** instead of running through the whole list for the
+    same result. The following items stay *pending*, ready to restart: refreshing the account
+    from Settings, or clicking "retry", is enough to resume processing.
+  - A preview is no longer retried: the next two attempts would return the same preview. A track
+    cost up to **twelve calls** to the API for nothing; it now costs at most four.
+  - A preview at a single quality blocks nothing. An account without Hi-Res gets one for 24-bit
+    and is then served 16-bit FLAC without a hitch: only a preview across the **whole** chain,
+    MP3 320 included, signals missing rights.
+- **An MP3 could be written to a `.flac` file.** When every FLAC quality fails for a track, the
+  download falls back to MP3 320 — but the extension was chosen before the first attempt, based
+  on the requested quality. The resulting file was therefore misnamed, and the tagger, which
+  picks its parser from the extension, wrote Vorbis comments into it instead of ID3 tags. The MD5
+  checksum repair, for its part, ran `flac` on an MP3. The extension now follows the quality
+  actually served. A rare case — all three FLAC tiers have to fail — but the file stayed silently
+  unusable.
 
 ### Security
 
-- **Redirection ouverte depuis l'écran de verrouillage.** Le champ caché qui mémorise la page
-  d'origine n'acceptait qu'un chemin local, mais le test laissait passer `/\exemple.com` : les
-  navigateurs normalisent l'antislash en barre oblique, et la redirection partait hors du site.
-  Un mot de passe valide n'était même pas nécessaire — un échec redirige aussi. Le chemin est
-  désormais filtré comme le fait `Url.IsLocalUrl`.
-- **Le mot de passe d'accès hérité est enfin remigré.** Les installations antérieures stockaient
-  une empreinte SHA256 sans sel et sur un seul tour, à la portée d'une table précalculée si
-  `settings.json` venait à fuir. Elle est maintenant remplacée par du PBKDF2 au premier
-  déverrouillage réussi, le seul instant où l'application détient le mot de passe en clair. La
-  comparaison héritée se fait de surcroît en temps constant. Les autres appareils déjà
-  déverrouillés redemandent le mot de passe une fois après cette migration.
+- **Open redirect from the lock screen.** The hidden field that remembers the original page only
+  accepted a local path, but the check let `/\example.com` through: browsers normalize the
+  backslash into a forward slash, and the redirect left the site. A valid password was not even
+  needed — a failure redirects too. The path is now filtered the way `Url.IsLocalUrl` does it.
+- **The legacy access password is finally re-migrated.** Earlier installations stored an
+  unsalted, single-round SHA256 hash, within reach of a precomputed table if `settings.json` ever
+  leaked. It is now replaced by PBKDF2 at the first successful unlock, the only moment the app
+  holds the password in clear text. The legacy comparison is also done in constant time. Other
+  devices already unlocked ask for the password once more after this migration.
 
 ## [1.5.1] - 2026-09-28
 
 ### Changed
-- **L'application Android quitte ce dépôt.** Le dossier `android/` devient le projet autonome
-  `QobuzDL.Remote`, à côté de celui-ci, et son identifiant d'application passe de
-  `com.qobuzdlx.app` à `com.qobuzdl.remote`. Rien ne change côté serveur : la coquille WebView
-  n'affiche que l'interface web et n'a jamais rien partagé avec le projet .NET. Les liens
-  `android/…` des entrées antérieures de ce fichier ne sont donc plus valides — ils sont conservés
-  tels quels, l'historique décrivant l'arborescence de l'époque.
-  - Conséquence côté téléphone : l'identifiant ayant changé, Android y voit une nouvelle
-    application. Elle s'installe à côté de l'ancienne, l'adresse du serveur est à ressaisir, et
-    l'ancienne APK reste à désinstaller à la main.
+- **The Android app leaves this repository.** The `android/` folder becomes the standalone
+  `QobuzDL.Remote` project, next to this one, and its application ID changes from
+  `com.qobuzdlx.app` to `com.qobuzdl.remote`. Nothing changes on the server side: the WebView
+  shell only displays the web interface and never shared anything with the .NET project. The
+  `android/…` links in earlier entries of this file are therefore no longer valid — they are kept
+  as they are, since the history describes the tree of the time.
+  - Consequence on the phone: since the ID has changed, Android sees a new app. It installs next
+    to the old one, the server address has to be entered again, and the old APK has to be
+    uninstalled by hand.
 
 ### Fixed
-- **Un quatrième couple `app_id` / `app_secret` de repli** à l'essai automatique lors de la
-  connexion par jeton, pour les comptes que les trois précédents n'authentifient pas. Toujours
-  aucune saisie demandée à l'utilisateur.
-- **Séparateur décimal dans les noms de fichiers.** Depuis la 1.3.0, la culture du processus suit
-  la langue de l'interface : en français, `%SampleRate%` et `%FormatWithQuality%` écrivaient
-  `44,1kHz` au lieu de `44.1kHz`. Les gabarits sont désormais formatés en culture invariante,
-  indépendamment de la langue choisie.
+- **A fourth fallback `app_id` / `app_secret` pair** tried automatically during token sign-in,
+  for accounts the previous three do not authenticate. Still nothing to enter by hand.
+- **Decimal separator in file names.** Since 1.3.0, the process culture follows the interface
+  language: in French, `%SampleRate%` and `%FormatWithQuality%` wrote `44,1kHz` instead of
+  `44.1kHz`. Templates are now formatted with the invariant culture, regardless of the chosen
+  language.
 
 ## [1.5.0] - 2026-09-07
 
 ### Added
-- **Application Android** (`android/`). Une coquille WebView qui affiche l'interface web de votre
-  instance : aucune interface n'est dupliquée, l'application suit donc chaque évolution du site.
-  - **Écran de configuration** : saisir `192.168.1.42`, `qobuz.mondomaine.fr` ou une URL complète.
-    L'adresse est essayée en HTTPS et en HTTP, avec et sans le port 8080 — les quatre en
-    parallèle — et n'est enregistrée qu'une fois `/healthz` confirmé. En cas d'échec, le message
-    liste les adresses tentées : un port publié autre que 8080 ne peut pas être deviné et doit
-    être saisi.
-  - **Changer de serveur** par appui long sur l'icône du lanceur, sans avoir à effacer les
-    données de l'application.
-  - **Avertissement en clair** : une adresse `http://` vers un hôte qui n'est ni sur un réseau
-    privé ni dans un tunnel (Tailscale, WireGuard) déclenche une confirmation explicite, le mot
-    de passe d'accès circulant alors en clair.
-  - Rotation et bascule clair/sombre **ne rechargent plus la page** ; retour arrière, insets et
-    clavier gérés nativement ; écran d'erreur avec « Réessayer » et « Changer de serveur ».
-  - Compilation depuis Android Studio, voir [android/README.md](android/README.md).
-- **Déverrouillage persistant.** Le mot de passe d'accès n'est plus redemandé à chaque
-  rechargement : il est échangé contre un cookie de 30 jours à expiration glissante, qui survit à
-  la fermeture du navigateur **et au redémarrage du conteneur**.
-  - Changer ou retirer le mot de passe dans les Paramètres **déverrouille tous les appareils**.
-- **Reconnexion automatique.** Quand le circuit tombe (mise en veille, coupure Wi-Fi, redémarrage
-  du serveur), un bandeau aux couleurs de l'application remplace l'overlay gris illisible de
-  Blazor, et la page se recharge d'elle-même si les tentatives échouent. Aucun état n'est perdu :
-  recherche, tris et file de téléchargement sont restitués tels quels.
-- **Icône et manifeste web** : l'application peut être ajoutée à l'écran d'accueil et s'ouvre
-  alors sans barre d'adresse.
-- Sonde **`/healthz`** exposant le nom et la version de l'application.
+- **Android app** (`android/`). A WebView shell that displays your instance's web interface: no
+  interface is duplicated, so the app follows every change to the site.
+  - **Setup screen**: enter `192.168.1.42`, `qobuz.mydomain.com` or a full URL. The address is
+    tried over HTTPS and HTTP, with and without port 8080 — all four in parallel — and is saved
+    only once `/healthz` is confirmed. On failure, the message lists the addresses tried: a
+    published port other than 8080 cannot be guessed and has to be entered.
+  - **Change server** with a long press on the launcher icon, without having to clear the app's
+    data.
+  - **Clear-text warning**: an `http://` address to a host that is neither on a private network
+    nor in a tunnel (Tailscale, WireGuard) triggers an explicit confirmation, since the access
+    password then travels in clear text.
+  - Rotation and light/dark switching **no longer reload the page**; back navigation, insets and
+    keyboard handled natively; error screen with "Retry" and "Change server".
+  - Built from Android Studio, see [android/README.md](android/README.md).
+- **Persistent unlock.** The access password is no longer asked for on every reload: it is
+  exchanged for a 30-day cookie with sliding expiration, which survives closing the browser **and
+  restarting the container**.
+  - Changing or removing the password in Settings **revokes the unlock on every device**.
+- **Automatic reconnection.** When the circuit drops (sleep, Wi-Fi outage, server restart), a
+  banner in the app's colors replaces Blazor's unreadable grey overlay, and the page reloads by
+  itself if the attempts fail. No state is lost: search, sorting and the download queue are
+  restored as they were.
+- **Icon and web manifest**: the app can be added to the home screen and then opens without an
+  address bar.
+- **`/healthz`** probe exposing the app's name and version.
 
 ### Fixed
-- L'écran de verrouillage **répond immédiatement**. Le formulaire attendait l'établissement du
-  circuit SignalR : sur un réseau lent, le bouton restait inerte plusieurs secondes alors que la
-  page était visible. C'est désormais un formulaire HTML classique, qui fonctionne dès le
-  prérendu — et que le gestionnaire de mots de passe du téléphone sait remplir.
-- La **limite de tentatives** de déverrouillage était décorative : son compteur vivait dans le
-  circuit, donc ouvrir un nouvel onglet le remettait à zéro. Il est maintenant global à
-  l'application, avec un délai qui double à chaque série d'échecs (30 s, 1 min, 5 min, 15 min).
-- Un changement de langue n'est plus interrompu à mi-chemin lorsqu'un onglet fermé se trouve
-  parmi les abonnés.
+- The lock screen **responds immediately**. The form waited for the SignalR circuit to be
+  established: on a slow network, the button stayed inert for several seconds while the page was
+  visible. It is now a plain HTML form, which works from prerendering — and which the phone's
+  password manager can fill in.
+- The unlock **attempt limit** was decorative: its counter lived in the circuit, so opening a new
+  tab reset it. It is now global to the app, with a delay that doubles with each series of
+  failures (30 s, 1 min, 5 min, 15 min).
+- A language change is no longer interrupted halfway when a closed tab is among the subscribers.
 
 ## [1.4.0] - 2026-08-25
 
 ### Added
-- **File d'attente de téléchargement.** Cliquer sur « Télécharger » n'attend plus la fin du
-  téléchargement en cours : la demande est **empilée** et traitée dès que possible. On peut donc
-  lancer l'intégrale d'un artiste, continuer à chercher, et ajouter trois albums au passage sans
-  jamais bloquer l'interface.
-  - La page **Téléchargement** affiche la file : vignette, titre, artiste, état
-    (*En attente*, *En cours*, *Terminé*, *Échec*, *Annulé*) et actions.
-  - Actions sur les éléments **en attente** : monter, descendre, retirer.
-  - Actions sur les éléments **terminés** : relancer, retirer. Ils restent visibles jusqu'à
-    « Effacer les terminés ».
-  - **Pastille** sur « Téléchargement » dans le menu : nombre d'éléments restants.
-  - Côté **Recherche**, un **toast** confirme l'ajout, le bouton d'un élément déjà en file est
-    **grisé**, et un **✓** discret marque ce qui a déjà été téléchargé. Le bouton reste cliquable
-    une fois l'élément terminé, pour retélécharger si besoin.
-  - La file vit **en mémoire** : elle est perdue au redémarrage du conteneur, comme les résultats
-    de recherche.
-- **Trois gestes d'interruption distincts**, là où il n'y avait qu'un bouton « ANNULER » :
-  - **PASSER** saute l'album en cours et poursuit le même élément (utile sur un artiste de vingt
-    albums) ;
-  - **ANNULER** abandonne l'élément entier et enchaîne sur le suivant ;
-  - **VIDER LA FILE** retire les éléments en attente, sans toucher à celui qui tourne.
-- Bouton **« Effacer le journal »**.
-- **Adaptation mobile.** L'interface est utilisable sur téléphone : barre supérieure avec menu
-  tiroir sous 768 px, listes de résultats densifiées, boutons tactiles élargis, prise en compte
-  des encoches et barres système (`safe-area`), et plus de zoom intempestif au focus sur iOS.
+- **Download queue.** Clicking "Download" no longer waits for the current download to finish: the
+  request is **queued** and processed as soon as possible. You can start an artist's complete
+  discography, keep searching, and add three albums along the way without ever blocking the
+  interface.
+  - The **Downloads** page shows the queue: thumbnail, title, artist, status (*Pending*,
+    *Running*, *Done*, *Failed*, *Cancelled*) and actions.
+  - Actions on **pending** items: move up, move down, remove.
+  - Actions on **finished** items: retry, remove. They stay visible until "Clear finished".
+  - **Badge** on "Downloads" in the menu: number of remaining items.
+  - On the **Search** side, a **toast** confirms the addition, the button of an item already
+    queued is **greyed out**, and a discreet **✓** marks what has already been downloaded. The
+    button stays clickable once the item is done, to download again if needed.
+  - The queue lives **in memory**: it is lost when the container restarts, like search results.
+- **Three distinct ways to interrupt**, where there was only a "CANCEL" button:
+  - **SKIP** skips the current album and continues the same item (useful on an artist with twenty
+    albums);
+  - **CANCEL** abandons the whole item and moves on to the next one;
+  - **CLEAR QUEUE** removes the pending items, without touching the one running.
+- **"Clear log"** button.
+- **Mobile layout.** The interface is usable on a phone: top bar with a drawer menu below 768 px,
+  denser result lists, larger touch targets, support for notches and system bars (`safe-area`),
+  and no more unwanted zoom on focus on iOS.
 
 ### Changed
-- Le **journal ne s'efface plus automatiquement** au début d'un téléchargement : avec une file
-  qui enchaîne, tout effacement automatique serait arbitraire. Il est borné à 1200 lignes, séparé
-  par un en-tête à chaque élément, et effaçable à la demande.
-- Le journal **défile automatiquement** vers les nouvelles lignes (il ne défilait pas du tout).
-- La carte album et la vitesse sont **remises à zéro** en fin de file, au lieu de rester
-  affichées indéfiniment.
-- Les boutons **ANNULER** et **PASSER** quittent la barre d'URL pour la ligne de l'élément en
-  cours, où ils désignent sans ambiguïté ce sur quoi ils agissent.
-- Le **téléchargement en lot** depuis la Recherche et la zone multi-URL alimentent la file au
-  lieu de bloquer l'interface jusqu'au dernier élément.
+- The **log is no longer cleared automatically** when a download starts: with a queue that chains
+  items, any automatic clearing would be arbitrary. It is capped at 1200 lines, separated by a
+  header for each item, and can be cleared on demand.
+- The log **scrolls automatically** to new lines (it did not scroll at all).
+- The album card and speed are **reset** at the end of the queue, instead of staying on screen
+  indefinitely.
+- The **CANCEL** and **SKIP** buttons leave the URL bar for the row of the current item, where it
+  is unambiguous what they act on.
+- **Batch downloads** from Search and the multi-URL box feed the queue instead of blocking the
+  interface until the last item.
 
 ### Fixed
-- Les URL portant une **chaîne de requête** (`.../album/abc?utm_source=share`) échouaient : le
-  `?utm_source=share` finissait dans l'identifiant envoyé à l'API. Elles sont désormais
-  normalisées à l'ajout, ce qui les rend aussi reconnaissables comme doublons.
-- **Tempête d'événements** pendant les téléchargements : la progression était signalée à chaque
-  bloc de 80 Ko reçu — des dizaines de fois par seconde, sur tous les onglets ouverts. Elle est
-  maintenant cadencée à 200 ms. Le calcul de vitesse, lui, reste une moyenne depuis le début du
-  fichier.
-- L'arrêt du conteneur (`docker stop`) interrompt immédiatement le téléchargement en cours au
-  lieu d'attendre l'expiration du délai de grâce.
-- Un échec sur un élément n'interrompt plus la suite : le traitement se poursuit avec l'élément
-  suivant, l'élément fautif étant marqué *Échec* avec son message d'erreur.
+- URLs carrying a **query string** (`.../album/abc?utm_source=share`) failed: the
+  `?utm_source=share` ended up in the ID sent to the API. They are now normalized when added,
+  which also makes them recognizable as duplicates.
+- **Event storm** during downloads: progress was reported for every 80 KB block received —
+  dozens of times per second, on every open tab. It is now throttled to 200 ms. The speed
+  calculation, for its part, remains an average since the start of the file.
+- Stopping the container (`docker stop`) immediately interrupts the current download instead of
+  waiting for the grace period to expire.
+- A failure on one item no longer stops the rest: processing continues with the next item, the
+  faulty item being marked *Failed* with its error message.
 
 ## [1.3.0] - 2026-08-23
 
 ### Added
-- **Interface multilingue français / anglais.** Une bascule `FR | EN` est disponible dans la
-  barre latérale, sur l'écran de connexion et sur l'écran de mot de passe. Le changement est
-  immédiat, sans rechargement de page : les résultats de recherche, un téléchargement en cours
-  et le déverrouillage par mot de passe sont conservés.
-  - La langue est un réglage **global**, enregistré dans `settings.json` comme le reste.
-  - Au tout premier lancement, la langue du navigateur est détectée via l'en-tête
-    `Accept-Language` : anglais si le navigateur est anglophone, **français dans tous les
-    autres cas**. Le choix explicite de l'utilisateur prime ensuite.
-  - Les installations existantes démarrent en français.
-- **Tri des résultats de recherche** : pertinence, titre, artiste, date de sortie, qualité,
-  nombre de pistes (albums) ou d'albums (artistes), en ordre croissant ou décroissant.
+- **French / English multilingual interface.** A `FR | EN` toggle is available in the sidebar, on
+  the sign-in screen and on the password screen. The change is immediate, without a page reload:
+  search results, a download in progress and the password unlock are kept.
+  - The language is a **global** setting, saved in `settings.json` like the rest.
+  - On the very first launch, the browser language is detected via the `Accept-Language` header:
+    English if the browser is English-speaking, **French in every other case**. An explicit
+    choice then takes precedence.
+  - Existing installations start in French.
+- **Sorting of search results**: relevance, title, artist, release date, quality, number of
+  tracks (albums) or of albums (artists), in ascending or descending order.
 
 ### Changed
-- La page d'accueil (`/`) ouvre désormais sur la **Recherche** plutôt que sur le téléchargeur.
-- « Téléchargeur » est renommé **« Téléchargement »** et accessible sur `/telechargement` ;
-  l'ancienne adresse `/downloader` reste valide.
-- Le **sélecteur de qualité** quitte la page Téléchargement pour rejoindre les **Paramètres**,
-  aux côtés des autres réglages. La page Téléchargement n'en affiche plus qu'un rappel, avec un
-  lien direct vers les paramètres.
-- Le **journal de téléchargement**, jusqu'ici toujours en anglais alors que l'interface était en
-  français, suit maintenant la langue choisie. Les lignes déjà affichées conservent leur langue
-  d'origine après une bascule ; le journal n'est pas réécrit rétroactivement.
-- **Image Docker** : ICU est installé (`icu-libs`, `icu-data-full`) et le
-  *globalization-invariant mode* désactivé. Les nombres sont formatés selon la langue
-  (`1,23 Mo/s` en français) et le tri alphabétique tient compte des accents. L'image gagne
-  environ 30 Mo.
+- The home page (`/`) now opens on **Search** rather than on the downloader.
+- "Downloader" is renamed **"Downloads"** and is available at `/telechargement`; the old
+  `/downloader` address remains valid.
+- The **quality selector** leaves the Downloads page to join **Settings**, alongside the other
+  settings. The Downloads page now only shows a reminder of it, with a direct link to the
+  settings.
+- The **download log**, until now always in English even when the interface was in French, now
+  follows the chosen language. Lines already displayed keep their original language after a
+  switch; the log is not rewritten retroactively.
+- **Docker image**: ICU is installed (`icu-libs`, `icu-data-full`) and the
+  *globalization-invariant mode* disabled. Numbers are formatted according to the language
+  (`1,23 Mo/s` in French) and alphabetical sorting takes accents into account. The image grows by
+  about 30 MB.
 
 ### Removed
-- Le réglage `Language`, vestige inutilisé du portage depuis l'application desktop, remplacé par
-  `UiLanguage`. L'ancienne clé est ignorée au chargement et disparaît à la première sauvegarde.
+- The `Language` setting, an unused leftover from the port of the desktop app, replaced by
+  `UiLanguage`. The old key is ignored on load and disappears at the first save.
 
 ## [1.2.52] - 2026-07-17
 
 ### Fixed
-- **Nettoyage des caractères interdits dans les noms de fichiers/dossiers.**
-  Les caractères non autorisés sous Windows/NAS (`* : ? | " < > \ /`) présents dans les
-  titres d'albums ou de pistes étaient auparavant remplacés par des homoglyphes Unicode
-  obscurs (`:` → `∶`, `?` → `ʔ`, `|` → `ǀ`, `"` → `″`, `<`/`>` → `˂`/`˃`, `\` → `⧹`,
-  `*` → `∗`), produisant des noms illisibles. Ils sont désormais remplacés par des
-  substituts ASCII lisibles :
-  - `:` → ` -` (ex. `Song: Intro` → `Song - Intro`)
-  - `/` et `\` → `-` (ex. `AC/DC` → `AC-DC`)
-  - `* ? | " < >` → supprimés (ex. `Who? What!` → `Who What!`)
-- Un `/` provenant d'un **titre** (ex. `AC/DC`, `24/7`) créait un sous-dossier
-  involontaire. Il est maintenant converti en `-`. Le `/` saisi dans les **modèles**
-  de nommage reste bien un séparateur de dossier.
-- Normalisation des espaces multiples et suppression des séparateurs superflus en début/fin
-  de nom, y compris pour les fichiers bonus (goodies).
+- **Cleanup of forbidden characters in file/folder names.**
+  Characters not allowed on Windows/NAS (`* : ? | " < > \ /`) in album or track titles were
+  previously replaced with obscure Unicode homoglyphs (`:` → `∶`, `?` → `ʔ`, `|` → `ǀ`,
+  `"` → `″`, `<`/`>` → `˂`/`˃`, `\` → `⧹`, `*` → `∗`), producing unreadable names. They are now
+  replaced with readable ASCII substitutes:
+  - `:` → ` -` (e.g. `Song: Intro` → `Song - Intro`)
+  - `/` and `\` → `-` (e.g. `AC/DC` → `AC-DC`)
+  - `* ? | " < >` → removed (e.g. `Who? What!` → `Who What!`)
+- A `/` coming from a **title** (e.g. `AC/DC`, `24/7`) created an unintended subfolder. It is now
+  converted to `-`. A `/` typed in the naming **templates** is still a folder separator.
+- Collapsing of multiple spaces and removal of stray separators at the start/end of names,
+  including for bonus files (goodies).
 
 ### Changed
-- La version de l'application est désormais affichée dans la barre latérale.
+- The app version is now shown in the sidebar.

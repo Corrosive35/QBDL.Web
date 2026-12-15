@@ -25,8 +25,9 @@
 # tag.
 #
 # Cycle : le travail s'accumule sur dev (image :dev), puis dev est fusionnée dans main au moment de
-# livrer. Livrer une version : <Version> dans QBDL.Web.csproj et section du CHANGELOG, commit sur
-# main, puis
+# livrer. Livrer une version : <Version> dans QBDL.Web.csproj, et la section de la version dans les
+# deux journaux des modifications, CHANGELOG.md (anglais) et CHANGELOG.fr.md (français), au même
+# contenu ; commit sur main, puis
 #   git tag -a v1.8.0 -m "QBDL.Web 1.8.0" && git push origin main v1.8.0
 #
 # Secret attendu (Settings → Secrets and variables → Actions) : DOCKERHUB_TOKEN, jeton d'accès
