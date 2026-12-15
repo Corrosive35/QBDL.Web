@@ -91,11 +91,10 @@ else if (account == null)
                         <div class="auth-error">@Loc["lock.wrongPassword"]</div>
                     }
 
-                    @* Formulaire HTML classique, et non @onsubmit : il fonctionne dès le prérendu,
-                       sans attendre que le circuit SignalR soit établi — sur un réseau lent, cela
-                       évite un bouton qui reste inerte plusieurs secondes. Les champs nommés et leurs
-                       autocomplete se font aussi reconnaître par le gestionnaire de mots de passe du
-                       téléphone. *@
+                    @* Formulaire HTML classique, et non @onsubmit : il fonctionne sans circuit SignalR
+                       — cet écran est rendu en statique (_Host.cshtml), ce qui laisse en place les
+                       champs remplis par le gestionnaire de mots de passe. Les champs nommés et leurs
+                       autocomplete se font aussi reconnaître par celui du téléphone. *@
                     <form method="post" action="/auth/unlock">
                         <input type="hidden" name="returnUrl" value="@_returnUrl" />
                         <div class="form-group">
