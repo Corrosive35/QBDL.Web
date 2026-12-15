@@ -4,6 +4,21 @@
 @using QBDL.Web.Services
 @inject LocalizationService Loc
 @* La langue est résolue par le middleware (Program.cs) avant le rendu : la vue n'a qu'à la lire. *@
+@{
+    // Sans compte connecté, l'écran est celui du déverrouillage ou de la création du premier
+    // administrateur : des formulaires HTML classiques (POST /auth/unlock, /auth/setup, /culture)
+    // qui n'ont pas besoin du circuit. Ils sont rendus en statique et Blazor ne démarre pas : au
+    // démarrage du circuit, Blazor remplace le contenu prérendu par son propre rendu, et les champs
+    // que le gestionnaire de mots de passe venait de remplir étaient recréés vides. Même critère que
+    // MainLayout : le cookie n'est accepté que si son compte existe (OnValidatePrincipal).
+    var interactive = ViewContext.HttpContext.User.Identity?.IsAuthenticated == true;
+    if (!interactive)
+    {
+        // Sans circuit, rien ne corrigerait cet écran s'il revenait du cache de l'historique une
+        // fois le compte connecté : il est redemandé au serveur à chaque affichage.
+        ViewContext.HttpContext.Response.Headers.CacheControl = "no-store";
+    }
+}
 
 <!DOCTYPE html>
 <html lang="@Loc.Current">
@@ -33,12 +48,20 @@
     <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
-    <component type="typeof(App)" render-mode="ServerPrerendered" />
+    @if (interactive)
+    {
+        <component type="typeof(App)" render-mode="ServerPrerendered" />
+    }
+    else
+    {
+        <component type="typeof(App)" render-mode="Static" />
+    }
 
     @* Blazor bascule lui-même les classes components-reconnect-* sur cet élément ; sans lui, il
        injecte son propre bandeau, illisible sur le thème sombre. Présenté en bandeau discret
        (app.css). L'identifiant, les classes d'état et les textes ne changent pas : le script de
-       reprise plus bas (window.qbdlxResume) en dépend. *@
+       reprise plus bas (window.qbdlxResume) en dépend. Présent aussi sur les écrans sans circuit,
+       où il reste masqué et où la reprise n'a donc rien à faire. *@
     <div id="components-reconnect-modal" class="reconnect-overlay" role="status" aria-live="polite">
         <div class="reconnect-card">
             <div class="reconnect-spinner" aria-hidden="true"></div>
@@ -52,24 +75,35 @@
         </div>
     </div>
 
-    <script src="_framework/blazor.server.js" autostart="false"></script>
-    <script>
-        // Avec blazor.server.js les options sont au premier niveau. La forme
-        // Blazor.start({ circuit: { ... } }) appartient à blazor.web.js et serait ignorée sans
-        // le moindre avertissement.
-        Blazor.start({
-            configureSignalR: function (builder) {
-                // Pendants des HubOptions du serveur. Sans eux, le client garde ses valeurs par
-                // défaut (30 s / 15 s) et coupe la connexion le premier, ce qui rendrait vains
-                // les réglages côté serveur.
-                return builder.withServerTimeout(60000).withKeepAliveInterval(20000);
-            },
-            reconnectionOptions: {
-                maxRetries: 6,
-                retryIntervalMilliseconds: 2000
-            }
-        });
-    </script>
+    @if (interactive)
+    {
+        <script src="_framework/blazor.server.js" autostart="false"></script>
+        <script>
+            // Avec blazor.server.js les options sont au premier niveau. La forme
+            // Blazor.start({ circuit: { ... } }) appartient à blazor.web.js et serait ignorée sans
+            // le moindre avertissement.
+            Blazor.start({
+                configureSignalR: function (builder) {
+                    // Pendants des HubOptions du serveur. Sans eux, le client garde ses valeurs par
+                    // défaut (30 s / 15 s) et coupe la connexion le premier, ce qui rendrait vains
+                    // les réglages côté serveur.
+                    return builder.withServerTimeout(60000).withKeepAliveInterval(20000);
+                },
+                reconnectionOptions: {
+                    maxRetries: 6,
+                    retryIntervalMilliseconds: 2000
+                }
+            });
+        </script>
+    }
+    else
+    {
+        <script>
+            // Retour arrière vers cet écran après la connexion, depuis un cache qui ignorerait le
+            // no-store : le recharger affiche l'écran qui correspond au cookie.
+            window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+        </script>
+    }
     <script>
         // Reprise après un gel de l'onglet. Tout l'état de l'application vit dans des services
         // singleton (file de téléchargement, recherche, réglages, session Qobuz) : un

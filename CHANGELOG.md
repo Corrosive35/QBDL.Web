@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   « indisponible » la qualité qui allait être essayée, avant même de l'avoir demandée. Elle annonce
   désormais l'essai (« Essai en qualité inférieure : FLAC 24bit/96kHz... ») ; l'issue de la
   qualité précédente reste indiquée sur la ligne d'avant. Le repli lui-même ne change pas.
+- Écran de connexion : l'identifiant et le mot de passe remplis automatiquement au chargement de la
+  page s'effaçaient souvent, et les textes indicatifs réapparaissaient. Le démarrage de Blazor
+  remplaçait les champs déjà remplis par des champs neufs. Sans compte connecté, la page est
+  désormais rendue sans Blazor : le déverrouillage et la création du premier compte sont de simples
+  formulaires, et leurs champs restent remplis.
 
 ## [1.10.1] - 2026-11-28
 
