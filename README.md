@@ -1,5 +1,7 @@
 # QBDL.Web
 
+**English** | [Français](README.fr.md)
+
 A self-hosted web application for downloading high-quality music from Qobuz. Built with Blazor Server (.NET 8) and designed to run in Docker.
 
 [![GitHub](https://img.shields.io/github/v/tag/Corrosive35/QBDL.Web?sort=semver&logo=github&label=GitHub)](https://github.com/Corrosive35/QBDL.Web)
@@ -283,7 +285,7 @@ the server requires QBDL.Remote **1.1.2 or later**: `/healthz` now reports `QBDL
 versions reject the address during setup. An app that is already set up keeps working. The signed
 APK is on its [Releases](https://github.com/Corrosive35/QBDL.Remote/releases) page, and the app
 shows up on the phone as **QobuzDL**;
-[build instructions](https://github.com/Corrosive35/QBDL.Remote#compiler-depuis-les-sources) are
+[build instructions](https://github.com/Corrosive35/QBDL.Remote#building-from-source) are
 in its own `README.md`.
 
 > **Reverse proxy:** make sure WebSockets are proxied. Without them SignalR silently falls back to
