@@ -8,7 +8,9 @@ namespace QBDL.Web.Services;
 
 public enum QueueItemStatus { Pending, Running, Completed, Failed, Cancelled }
 
-public enum EnqueueResult { Added, Requeued, AlreadyQueued, InvalidUrl }
+/// <summary>Updated : album déjà en attente, dont la sélection de pistes a été remplacée, à la même
+/// place dans la file.</summary>
+public enum EnqueueResult { Added, Requeued, Updated, AlreadyQueued, InvalidUrl }
 
 public class QueueItem
 {
@@ -30,6 +32,15 @@ public class QueueItem
     public string Label { get; set; } = "";
     public string? SubLabel { get; set; }
     public string? Thumbnail { get; set; }
+
+    /// <summary>Album seulement : identifiants des pistes cochées dans la Recherche, null pour l'album
+    /// entier. Jamais modifiée en place : remplacée d'un bloc, sous le verrou du service, et
+    /// seulement tant que l'élément n'a pas démarré.</summary>
+    public IReadOnlyList<int>? TrackIds { get; set; }
+
+    /// <summary>Nombre de pistes de l'album au moment de la sélection, pour « 3 pistes sur 12 ».
+    /// 0 pour l'album entier.</summary>
+    public int TrackTotal { get; set; }
 
     public QueueItemStatus Status { get; set; } = QueueItemStatus.Pending;
     public string? Error { get; set; }
@@ -65,8 +76,10 @@ public class DownloadProgress
     public string? CurrentQueueItemId { get; set; }
 }
 
-/// <summary>Les champs d'affichage ne sont connus que depuis la page Recherche.</summary>
-public record QueueRequest(string Url, string? Label = null, string? SubLabel = null, string? Thumbnail = null);
+/// <summary>Les champs d'affichage, comme la sélection de pistes d'un album, ne sont connus que
+/// depuis la page Recherche.</summary>
+public record QueueRequest(string Url, string? Label = null, string? SubLabel = null, string? Thumbnail = null,
+    IReadOnlyList<int>? TrackIds = null, int TrackTotal = 0);
 
 /// <summary>
 /// Droits de streaming insuffisants. Qobuz ne renvoie pas d'erreur : il sert un extrait MP3 de
@@ -326,7 +339,10 @@ public class DownloadService
 
     // ─── Ajout à la file ───
 
-    public EnqueueResult Enqueue(string ownerId, string url, string? label = null, string? subLabel = null, string? thumbnail = null)
+    /// <param name="trackIds">Album seulement : pistes à télécharger, null pour l'album entier. Une
+    /// sélection qui couvre toutes les pistes (<paramref name="trackTotal"/>) vaut l'album entier.</param>
+    public EnqueueResult Enqueue(string ownerId, string url, string? label = null, string? subLabel = null, string? thumbnail = null,
+        IReadOnlyList<int>? trackIds = null, int trackTotal = 0)
     {
         if (!TryParseQobuzUrl(url, out var canonical, out var kind, out var refId))
         {
@@ -334,13 +350,32 @@ public class DownloadService
             return EnqueueResult.InvalidUrl;
         }
 
+        var selection = NormalizeSelection(kind, trackIds, trackTotal);
+        // Une sélection vide ne demande rien : la page désactive alors son bouton, mais l'album
+        // entier ne doit pas partir pour autant si l'appel arrive quand même.
+        if (selection is { Count: 0 }) return EnqueueResult.InvalidUrl;
+        var selectionTotal = selection == null ? 0 : trackTotal;
+
         EnqueueResult result;
         lock (_gate)
         {
             var existing = _queue.FirstOrDefault(i => i.OwnerId == ownerId
                 && string.Equals(i.Url, canonical, StringComparison.OrdinalIgnoreCase));
 
-            if (existing is { IsFinished: false })
+            if (existing is { Status: QueueItemStatus.Pending } && existing.Kind == "album"
+                && !SameSelection(existing.TrackIds, selection))
+            {
+                // Album en attente redemandé avec d'autres pistes : la dernière demande remplace la
+                // sélection, sans doublon (l'unicité par URL tient) et sans changer de place. Une
+                // fois démarré, l'élément ne change plus : la branche suivante refuse.
+                existing.TrackIds = selection;
+                existing.TrackTotal = selectionTotal;
+                if (!string.IsNullOrWhiteSpace(label)) existing.Label = label!;
+                if (!string.IsNullOrWhiteSpace(subLabel)) existing.SubLabel = subLabel;
+                if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
+                result = EnqueueResult.Updated;
+            }
+            else if (existing is { IsFinished: false })
             {
                 result = EnqueueResult.AlreadyQueued;
             }
@@ -353,6 +388,8 @@ public class DownloadService
                 existing.StartedAt = null;
                 existing.FinishedAt = null;
                 existing.EnqueuedAt = DateTime.UtcNow;
+                existing.TrackIds = selection;
+                existing.TrackTotal = selectionTotal;
                 if (!string.IsNullOrWhiteSpace(label)) existing.Label = label!;
                 if (!string.IsNullOrWhiteSpace(subLabel)) existing.SubLabel = subLabel;
                 if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
@@ -371,13 +408,15 @@ public class DownloadService
                     RefId = refId,
                     Label = string.IsNullOrWhiteSpace(label) ? canonical : label!,
                     SubLabel = subLabel,
-                    Thumbnail = thumbnail
+                    Thumbnail = thumbnail,
+                    TrackIds = selection,
+                    TrackTotal = selectionTotal
                 });
                 ReindexLocked();
                 result = EnqueueResult.Added;
             }
 
-            if (result != EnqueueResult.AlreadyQueued)
+            if (result is EnqueueResult.Added or EnqueueResult.Requeued)
             {
                 // Un ajout ou « relancer » lève le blocage d'abonnement pour retenter une fois, sinon une file
                 // bloquée n'aurait aucune issue. Si les droits manquent toujours, elle se rebloque aussitôt.
@@ -392,15 +431,29 @@ public class DownloadService
         return result;
     }
 
+    /// <summary>Null (album entier) hors album, sans sélection, ou quand toutes les pistes sont cochées :
+    /// un album entièrement coché reste un album ordinaire. Doublons retirés.</summary>
+    private static IReadOnlyList<int>? NormalizeSelection(string kind, IReadOnlyList<int>? trackIds, int trackTotal)
+    {
+        if (kind != "album" || trackIds == null) return null;
+        var distinct = trackIds.Distinct().ToList();
+        if (trackTotal > 0 && distinct.Count >= trackTotal) return null;
+        return distinct;
+    }
+
+    private static bool SameSelection(IReadOnlyList<int>? a, IReadOnlyList<int>? b) =>
+        a == null || b == null ? a == null && b == null : a.Count == b.Count && a.ToHashSet().SetEquals(b);
+
     public (int added, int requeued, int duplicates, int invalid) EnqueueMany(string ownerId, IEnumerable<QueueRequest> requests)
     {
         int added = 0, requeued = 0, duplicates = 0, invalid = 0;
         foreach (var r in requests)
         {
-            switch (Enqueue(ownerId, r.Url, r.Label, r.SubLabel, r.Thumbnail))
+            switch (Enqueue(ownerId, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal))
             {
                 case EnqueueResult.Added: added++; break;
-                case EnqueueResult.Requeued: requeued++; break;
+                case EnqueueResult.Requeued:
+                case EnqueueResult.Updated: requeued++; break;
                 case EnqueueResult.AlreadyQueued: duplicates++; break;
                 default: invalid++; break;
             }
@@ -818,7 +871,8 @@ public class DownloadService
             switch (item.Kind)
             {
                 case "album":
-                    await DownloadAlbumAsync(run, item.RefId);
+                    // Lu après le passage en cours : Enqueue ne touche plus la sélection à partir de là.
+                    await DownloadAlbumAsync(run, item.RefId, item.TrackIds);
                     break;
                 case "track":
                     await DownloadSingleTrackAsync(run, item.RefId);
@@ -884,7 +938,10 @@ public class DownloadService
 
     // ─── Album ───
 
-    private async Task DownloadAlbumAsync(ItemRun run, string albumId)
+    /// <param name="only">Pistes cochées dans la Recherche, null pour toutes. Les autres sont ignorées ;
+    /// dossiers, modèles, pochette, tags et bonus restent ceux de l'album, et chaque fichier garde
+    /// son vrai numéro de piste.</param>
+    private async Task DownloadAlbumAsync(ItemRun run, string albumId, IReadOnlyCollection<int>? only = null)
     {
         var album = await _api.GetAlbumFullAsync(albumId);
         run.Progress.CurrentAlbum = album;
@@ -904,6 +961,18 @@ public class DownloadService
         var tracks = album.Tracks?.Items ?? new List<QobuzTrack>();
         if (tracks.Count == 0)
             throw new InvalidOperationException(run.L["log.albumNoTracks"]);
+
+        if (only != null)
+        {
+            var wanted = only.ToHashSet();
+            var albumTotal = tracks.Count;
+            tracks = tracks.Where(t => wanted.Contains(t.Id)).ToList();
+            // Les identifiants viennent de la liste affichée dans la Recherche : aucun ne peut
+            // manquer, sauf si Qobuz a changé l'album entre la sélection et le téléchargement.
+            if (tracks.Count == 0)
+                throw new InvalidOperationException(run.L["log.selectionNotFound"]);
+            Log(run, run.L.P("log.selection", tracks.Count, albumTotal));
+        }
 
         var downloadPath = _templates.CreatePath(s.DownloadLocation, s.ArtistTemplate, s.AlbumTemplate, null, album, null, null, s);
         Directory.CreateDirectory(downloadPath);

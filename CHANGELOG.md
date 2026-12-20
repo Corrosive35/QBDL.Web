@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Choosing an album's tracks from Search**: a "Tracks" button on each album card opens its track
+  list (number, disc when the album has several, title, duration, quality when known), loaded only
+  when opened. Every track is checked; "Check all" / "Uncheck all" and "Download selection" queue
+  the album with the checked tracks only. With every track checked, it is a regular full album.
+  - The selection keeps the album's behavior: same folders, templates, cover, tags and goodies
+    (booklets), and each file keeps its real track number (tracks 3 and 7 give 03 and 07).
+  - The queue shows "3 tracks of 12" under the title of a partial album.
+  - Same album already in the queue: while pending, the new request replaces its selection,
+    without a duplicate; while running, it is refused ("Already in the queue"); once finished, it
+    goes back to pending with the new selection.
+
 ### Fixed
 - Album received with no tracks: Qobuz sometimes returns an album with an empty track list, then
   the full one a few minutes later. The download used to create the folder, save the cover and

@@ -10,6 +10,20 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+- **Choix des pistes d'un album depuis la Recherche** : un bouton « Pistes » sur chaque carte
+  d'album déplie sa liste de pistes (numéro, disque quand l'album en compte plusieurs, titre, durée,
+  qualité quand elle est connue), chargée seulement à l'ouverture. Toutes les pistes sont cochées ;
+  « Tout cocher » / « Tout décocher » et « Télécharger la sélection » ajoutent l'album à la file
+  avec les seules pistes cochées. Toutes cochées, c'est un album complet ordinaire.
+  - La sélection garde le comportement d'un album : mêmes dossiers, modèles, pochette, tags et
+    bonus (livrets), et chaque fichier garde son vrai numéro de piste (les pistes 3 et 7 donnent 03
+    et 07).
+  - La file affiche « 3 pistes sur 12 » sous le titre d'un album partiel.
+  - Même album déjà dans la file : en attente, la nouvelle demande remplace sa sélection, sans
+    doublon ; en cours, elle est refusée (« Déjà dans la file ») ; terminé, il est remis en attente
+    avec la nouvelle sélection.
+
 ### Fixed
 - Album reçu sans pistes : Qobuz renvoie parfois un album dont la liste de pistes est vide, puis la
   liste complète quelques minutes plus tard. Le téléchargement créait alors le dossier, enregistrait

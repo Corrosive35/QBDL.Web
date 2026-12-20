@@ -59,6 +59,10 @@
             @foreach (var album in SearchSorter.SortAlbums(albums, State.AlbumSort))
             {
                 @(AlbumTile(album, withArtist: true))
+                if (_tracksAlbumId == album.Id)
+                {
+                    @(TracksPanel(album))
+                }
             }
         </div>
     </section>
@@ -195,6 +199,10 @@
                                     @foreach (var album in SearchSorter.SortAlbums(artistAlbums, State.ArtistAlbumSort))
                                     {
                                         @(AlbumTile(album, withArtist: false))
+                                        if (_tracksAlbumId == album.Id)
+                                        {
+                                            @(TracksPanel(album))
+                                        }
                                     }
                                 </div>
                             }
@@ -231,6 +239,14 @@
 @code {
     private bool _searching;
     private bool _loadingArtistAlbums;
+
+    // Liste des pistes d'un album, dépliée sous sa carte : une seule à la fois, chargée à l'ouverture.
+    private string? _tracksAlbumId;
+    private QobuzAlbum? _tracksAlbum;     // fiche complète, null pendant le chargement ou en erreur
+    private bool _loadingTracks;
+    private bool _tracksError;
+    private HashSet<int> _checkedTracks = new();
+    private int _tracksGen;               // une réponse arrivée après un autre clic est ignorée
     private HashSet<string> _selectedAlbums = new();
     private HashSet<int> _selectedTracks = new();
     private int TotalSelected => _selectedAlbums.Count + _selectedTracks.Count;
@@ -293,8 +309,9 @@
         var done = Download.IsDone(_me, url);
         var title = album.Title + (album.Version != null ? $" ({album.Version})" : "");
         var img = album.Image;
+        var open = _tracksAlbumId == id;
 
-        return @<article class="alb @(selected ? "is-sel" : "") @(queued ? "is-file" : "")">
+        return @<article class="alb @(selected ? "is-sel" : "") @(queued ? "is-file" : "") @(open ? "is-open" : "")">
             <div class="alb-cov">
                 @if (img != null && !string.IsNullOrEmpty(img.Small))
                 {
@@ -319,8 +336,89 @@
                     }
                 </div>
             </div>
+            <button type="button" class="lnk alb-pistes" aria-expanded="@(open ? "true" : "false")" aria-controls="tracks-@id"
+                    aria-label='@Loc.T("search.itemAction", Loc["search.album.tracks"], title)' @onclick="() => ToggleTracks(album)">
+                <NavIcon Name="chevron" />@Loc["search.album.tracks"]
+            </button>
             @(Capsule(title, selected, queued, () => ToggleAlbum(id), () => QueueAlbum(album)))
         </article>;
+    }
+
+    // Pistes d'un album, sur toute la largeur de la grille, juste sous la rangée de sa carte
+    // (grid-auto-flow: dense dans app.css : les cartes suivantes de la même rangée restent en place).
+    // Tout est coché à l'ouverture : télécharger sans rien décocher revient à l'album entier.
+    private RenderFragment TracksPanel(QobuzAlbum album)
+    {
+        var title = album.Title + (album.Version != null ? $" ({album.Version})" : "");
+        var items = _tracksAlbum?.Id == album.Id ? _tracksAlbum.Tracks?.Items : null;
+
+        return @<section class="alb-tracks" id="tracks-@album.Id" aria-label='@Loc.T("search.itemAction", Loc["search.album.tracks"], title)'>
+            <div class="alb-tracks-head">
+                <span class="alb-tracks-title">@title</span>
+                <button type="button" class="lnk" @onclick="CloseTracks">@Loc["search.album.close"]</button>
+            </div>
+            @if (_loadingTracks)
+            {
+                <p class="search-status" role="status">@Loc["search.album.loadingTracks"]</p>
+            }
+            else if (_tracksError)
+            {
+                <p class="search-status" role="status">@Loc["search.album.tracksError"]</p>
+            }
+            else if (items is { Count: > 0 })
+            {
+                var checkedCount = items.Count(t => _checkedTracks.Contains(t.Id));
+                var multiDisc = items.Select(t => t.MediaNumber).Distinct().Count() > 1;
+                <div class="results-head">
+                    <span class="results-count" role="status">@Loc.P("search.album.checked", checkedCount, items.Count)</span>
+                    <span class="results-tools">
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => CheckAllTracks(items)">@(checkedCount == items.Count ? Loc["search.album.uncheckAll"] : Loc["search.album.checkAll"])</button>
+                    </span>
+                </div>
+                <div class="alb-tracks-list">
+                    @foreach (var disc in items.GroupBy(t => t.MediaNumber))
+                    {
+                        if (multiDisc)
+                        {
+                            <div class="alb-tracks-disc">@Loc.T("search.album.disc", disc.Key)</div>
+                        }
+                        foreach (var track in disc)
+                        {
+                            var trackId = track.Id;
+                            var trackTitle = track.Title + (track.Version != null ? $" ({track.Version})" : "");
+                            <label class="setting-item alb-track" @key="trackId">
+                                <input type="checkbox" checked="@(_checkedTracks.Contains(trackId))" @onchange="() => ToggleChecked(trackId)" />
+                                <span class="alb-track-num">@track.TrackNumber.ToString("00")</span>
+                                <span class="alb-track-title">@trackTitle</span>
+                                <span class="alb-track-meta">
+                                    <span>@Duration(track.Duration)</span>
+                                    @if (track.MaximumBitDepth > 0)
+                                    {
+                                        <span>@(track.MaximumBitDepth)bit/@(track.MaximumSamplingRate)kHz</span>
+                                    }
+                                </span>
+                            </label>
+                        }
+                    }
+                </div>
+                <div class="alb-tracks-foot">
+                    <button type="button" class="btn btn-primary btn-sm" disabled="@(checkedCount == 0)" @onclick="() => QueueCheckedTracks(album)">
+                        <NavIcon Name="download" /><span class="btn-label">@Loc["search.downloadSelection"]</span>
+                    </button>
+                </div>
+            }
+            else
+            {
+                <p class="search-status" role="status">@Loc["search.album.noTracks"]</p>
+            }
+        </section>;
+    }
+
+    // 3:07, ou 1:02:45 au-delà d'une heure.
+    private static string Duration(int seconds)
+    {
+        var d = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return d.TotalHours >= 1 ? $"{(int)d.TotalHours}:{d.Minutes:00}:{d.Seconds:00}" : $"{d.Minutes}:{d.Seconds:00}";
     }
 
     // Capsule C1 : deux moitiés de 44 px. L'état (choisi, déjà dans la file) est porté par le
@@ -383,6 +481,7 @@
     {
         if (string.IsNullOrWhiteSpace(State.Query)) return;
         _searching = true;
+        CloseTracks();
         State.LastSearchType = type;
         State.Albums = null;
         State.Tracks = null;
@@ -419,6 +518,65 @@
             _searching = false;
             UpdateAmbiance();
         }
+    }
+
+    private async Task ToggleTracks(QobuzAlbum album)
+    {
+        if (_tracksAlbumId == album.Id) { CloseTracks(); return; }
+
+        var gen = ++_tracksGen;
+        _tracksAlbumId = album.Id;
+        _tracksAlbum = null;
+        _tracksError = false;
+        _checkedTracks = new();
+        _loadingTracks = true;
+        StateHasChanged();
+
+        QobuzAlbum? full = null;
+        var failed = false;
+        try { full = await Api.GetAlbumFullAsync(album.Id); }
+        catch { failed = true; }
+
+        if (gen != _tracksGen) return;   // fermé, ou un autre album ouvert entre-temps
+        _tracksAlbum = full;
+        _tracksError = failed;
+        _checkedTracks = new(full?.Tracks?.Items.Select(t => t.Id) ?? Enumerable.Empty<int>());
+        _loadingTracks = false;
+    }
+
+    private void CloseTracks()
+    {
+        _tracksGen++;
+        _tracksAlbumId = null;
+        _tracksAlbum = null;
+        _tracksError = false;
+        _loadingTracks = false;
+        _checkedTracks = new();
+    }
+
+    private void ToggleChecked(int trackId)
+    {
+        if (!_checkedTracks.Remove(trackId)) _checkedTracks.Add(trackId);
+    }
+
+    private void CheckAllTracks(List<QobuzTrack> items)
+    {
+        if (items.All(t => _checkedTracks.Contains(t.Id))) _checkedTracks.Clear();
+        else _checkedTracks = new(items.Select(t => t.Id));
+    }
+
+    // Toutes cochées : un album ordinaire, comme le bouton Télécharger de la carte. Sinon, seules les
+    // pistes cochées partent, et un album déjà en attente prend cette nouvelle sélection.
+    private void QueueCheckedTracks(QobuzAlbum album)
+    {
+        var items = _tracksAlbum?.Id == album.Id ? _tracksAlbum.Tracks?.Items : null;
+        if (items is not { Count: > 0 }) return;
+
+        var ids = items.Where(t => _checkedTracks.Contains(t.Id)).Select(t => t.Id).ToList();
+        if (ids.Count == 0) return;
+
+        var all = ids.Count == items.Count;
+        ToastFor(Enqueue(AlbumRequest(album) with { TrackIds = all ? null : ids, TrackTotal = all ? 0 : items.Count }));
     }
 
     private async Task ToggleArtist(int artistId)
@@ -481,7 +639,7 @@
         Guard.UserId, ArtistUrl(artist.Id), artist.Name, null, artist.Picture));
 
     private EnqueueResult Enqueue(QueueRequest r) =>
-        Download.Enqueue(Guard.UserId, r.Url, r.Label, r.SubLabel, r.Thumbnail);
+        Download.Enqueue(Guard.UserId, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal);
 
     private void ToastFor(EnqueueResult result)
     {
@@ -489,6 +647,7 @@
         {
             EnqueueResult.Added => (Loc.P("queue.added", 1), false),
             EnqueueResult.Requeued => (Loc["queue.requeued"], false),
+            EnqueueResult.Updated => (Loc["queue.selectionUpdated"], false),
             EnqueueResult.AlreadyQueued => (Loc["queue.alreadyQueued"], false),
             _ => (Loc["queue.invalidUrl"], true)
         };

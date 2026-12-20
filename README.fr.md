@@ -29,7 +29,8 @@ Application web auto-hébergée pour télécharger de la musique en haute qualit
 - **Interface bilingue** — Français et anglais, au choix de chaque utilisateur ; la langue du
   navigateur s'applique tant qu'aucun choix n'est fait
 - **Recherche** — Recherche d'albums, de pistes ou d'artistes sur Qobuz directement depuis
-  l'interface, avec tri par titre, artiste, date de sortie, qualité ou nombre de pistes
+  l'interface, avec tri par titre, artiste, date de sortie, qualité ou nombre de pistes ; la liste
+  des pistes d'un album s'ouvre depuis sa carte, pour ne télécharger que les pistes cochées
 - **Téléchargements en lot** — Collez plusieurs URL et téléchargez-les toutes d'un coup
 - **4 niveaux de qualité** — MP3 320, FLAC 16 bits, FLAC 24 bits (jusqu'à 96 kHz), FLAC 24 bits
   (jusqu'à 192 kHz)
