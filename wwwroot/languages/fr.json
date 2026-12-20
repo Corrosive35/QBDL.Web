@@ -161,6 +161,8 @@
   "download.progress": "Progression du téléchargement",
   "download.trackOf": "Piste {0}/{1}",
   "download.logEmpty": "Collez une URL Qobuz et cliquez sur Télécharger pour commencer.",
+  "download.logLines.one": "{0} ligne",
+  "download.logLines.other": "{0} lignes",
   "download.status.complete": "Terminé",
   "download.status.track": "Piste {0}/{1}",
   "download.status.album": "Album {0}/{1}",

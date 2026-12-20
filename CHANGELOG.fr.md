@@ -52,6 +52,13 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   ajoute 100 à chaque clic et indique combien il en reste. Les éléments masqués comptent toujours
   pour les marques « Déjà téléchargé » et le grisage des boutons de la Recherche.
 
+### Changed
+- **Journal de téléchargement repliable** : sur la page Téléchargement, le journal devient un
+  panneau replié par défaut à chaque ouverture de la page. Son en-tête (titre, nombre de lignes,
+  flèche) le déplie ou le replie d'un clic ou d'un tap ; « Effacer le journal » reste accessible
+  replié. Déplié, il défile jusqu'à la dernière ligne, comme avant. Replié, ses lignes ne sont ni
+  affichées ni défilées.
+
 ### Fixed
 - Album reçu sans pistes : Qobuz renvoie parfois un album dont la liste de pistes est vide, puis la
   liste complète quelques minutes plus tard. Le téléchargement créait alors le dossier, enregistrait

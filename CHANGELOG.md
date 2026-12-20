@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remain. Hidden items still count for the "Already downloaded" marks and disabled buttons in
   Search.
 
+### Changed
+- **Collapsible download log**: on the Download page, the log is now a panel folded by default
+  each time the page opens. Its header (title, line count, arrow) unfolds or folds it with a click
+  or a tap; "Clear log" stays available while folded. Once unfolded, it scrolls to the last line as
+  before. While folded, its lines are neither drawn nor scrolled.
+
 ### Fixed
 - Album received with no tracks: Qobuz sometimes returns an album with an empty track list, then
   the full one a few minutes later. The download used to create the folder, save the cover and

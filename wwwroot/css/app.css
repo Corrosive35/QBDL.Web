@@ -1330,6 +1330,7 @@ select {
 @media (prefers-reduced-motion: reduce) {
     .alb-tracks { animation: none; }
     .alb-pistes .nav-icon { transition: none; }
+    .log-toggle .nav-icon { transition: none; }
 }
 
 /* Bouton rond à icône seule : son nom accessible est porté par aria-label. */
@@ -1630,6 +1631,30 @@ select {
 .qrow-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 
 .dl-log .log-output { margin-top: 10px; max-height: 420px; }
+
+/* Journal repliable : le bouton couvre le titre, le compteur et le chevron, qui tourne comme celui
+   des « Pistes » de la Recherche. Le compteur garde son style, pas celui du titre. */
+.dl-log .section-title { flex: 1 1 auto; min-width: 0; }
+.log-toggle {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    width: 100%;
+    min-height: var(--t2-cible);
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.log-toggle .nav-icon { width: 20px; height: 20px; flex-shrink: 0; color: var(--t2-texte-2); transition: transform .2s; }
+.log-toggle[aria-expanded="true"] .nav-icon { transform: rotate(90deg); }
+.log-toggle .section-count { font: 400 13px/1.3 var(--t2-texte-police); letter-spacing: normal; }
 .log-empty { color: var(--t2-texte-2); }
 
 /* ── Paramètres ───────────────────────────────────────────────────────────── */
@@ -2208,6 +2233,7 @@ select {
     .lang-switch button:not(.active):active { color: var(--t2-texte); }
     .template-help-toggle:active { color: var(--t2-texte-2); }
     .artist-toggle:active { background: var(--t2-survol); }
+    .log-toggle:active { background: var(--t2-survol); }
     .quality-btn:not(.active):active { background: var(--t2-verre-fort); }
     .now-card:active { background: var(--t2-verre-fort); }
     .user-label-alert:active { background: var(--t2-texte-2); }
