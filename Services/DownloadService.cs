@@ -896,12 +896,20 @@ public class DownloadService
             return;
         }
 
+        // Qobuz renvoie parfois une fiche d'album sans aucune piste, puis la bonne quelques minutes
+        // plus tard. Sans ce test, l'élément finissait « terminé » sur un dossier ne contenant que
+        // la pochette, sans une ligne au journal. Testé avant de créer le dossier : rien n'est écrit
+        // sur le disque. L'exception fait échouer l'élément ; dans une discographie, elle est
+        // consignée comme l'échec de cet album, et les suivants continuent.
+        var tracks = album.Tracks?.Items ?? new List<QobuzTrack>();
+        if (tracks.Count == 0)
+            throw new InvalidOperationException(run.L["log.albumNoTracks"]);
+
         var downloadPath = _templates.CreatePath(s.DownloadLocation, s.ArtistTemplate, s.AlbumTemplate, null, album, null, null, s);
         Directory.CreateDirectory(downloadPath);
 
         await DownloadArtworkAsync(run, downloadPath, album);
 
-        var tracks = album.Tracks?.Items ?? new List<QobuzTrack>();
         int total = tracks.Count;
 
         for (int i = 0; i < total; i++)

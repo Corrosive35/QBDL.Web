@@ -208,6 +208,7 @@
   "log.trackFailed": "Track {0} failed: {1}",
   "log.trackNotFound": "Track not found",
   "log.albumInfoUnavailable": "Album info not available",
+  "log.albumNoTracks": "No tracks received for this album; try again later.",
   "log.playlistTrackFailed": "Playlist track {0} failed: {1}",
   "log.albumFailed": "Album {0} failed: {1}",
   "log.favAlbumFailed": "Fav album {0} failed: {1}",

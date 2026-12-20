@@ -10,6 +10,14 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+- Album reçu sans pistes : Qobuz renvoie parfois un album dont la liste de pistes est vide, puis la
+  liste complète quelques minutes plus tard. Le téléchargement créait alors le dossier, enregistrait
+  la pochette et finissait « Terminé » sans une ligne au journal. Il s'arrête désormais avant
+  d'écrire quoi que ce soit, consigne « Aucune piste reçue pour cet album ; réessayez plus tard. »,
+  et l'élément de la file finit en « Échec », prêt à être relancé. Dans une discographie, l'album
+  est signalé en échec et les suivants continuent.
+
 ## [1.10.2] - 2026-12-15
 
 ### Fixed

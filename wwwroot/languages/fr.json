@@ -208,6 +208,7 @@
   "log.trackFailed": "Échec de la piste {0} : {1}",
   "log.trackNotFound": "Piste introuvable",
   "log.albumInfoUnavailable": "Informations de l'album indisponibles",
+  "log.albumNoTracks": "Aucune piste reçue pour cet album ; réessayez plus tard.",
   "log.playlistTrackFailed": "Échec de la piste de playlist {0} : {1}",
   "log.albumFailed": "Échec de l'album {0} : {1}",
   "log.favAlbumFailed": "Échec de l'album favori {0} : {1}",

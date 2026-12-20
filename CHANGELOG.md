@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Album received with no tracks: Qobuz sometimes returns an album with an empty track list, then
+  the full one a few minutes later. The download used to create the folder, save the cover and
+  end as "Done" without a single line in the log. It now stops before writing anything, logs "No
+  tracks received for this album; try again later." and the queue item ends as "Failed", ready to
+  be retried. In a discography, the album is reported as failed and the next ones continue.
+
 ## [1.10.2] - 2026-12-15
 
 ### Fixed
