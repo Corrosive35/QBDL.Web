@@ -52,6 +52,8 @@ builder.Services.AddSingleton<QobuzApiService>();
 builder.Services.AddSingleton<QobuzSignInService>();
 builder.Services.AddSingleton<TemplateService>();
 builder.Services.AddSingleton<TaggingService>();
+// Journal de téléchargement de chaque compte, sous CONFIG_PATH/logs : il survit aux redémarrages.
+builder.Services.AddSingleton<DownloadLogStore>();
 builder.Services.AddSingleton<DownloadService>();
 builder.Services.AddSingleton<SearchStateStore>();
 // Singleton : il ne porte que les catalogues. La langue, propre à chaque utilisateur, est fixée par

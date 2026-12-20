@@ -101,6 +101,7 @@ public class DownloadService
     private readonly TaggingService _tagging;
     private readonly LocalizationService _loc;
     private readonly ILogger<DownloadService> _logger;
+    private readonly DownloadLogStore _logStore;
 
     // ─── État partagé ───
     // Un seul verrou pour la file, les Lane et les index dérivés. Le rendu ne lit que des
@@ -127,6 +128,8 @@ public class DownloadService
     // _gate ; levé par un worker, abaissé par tout ajout ou « relancer ».
     private bool _subscriptionBlocked;
 
+    // Limite du journal de chaque compte, en mémoire comme sur le disque (DownloadLogStore) : au-delà
+    // de 1 200 lignes, les 400 plus anciennes partent ; il en reste donc entre 800 et 1 200.
     private const int LogMaxLines = 1200;
     private const int LogTrimLines = 400;
 
@@ -199,7 +202,7 @@ public class DownloadService
         public string SessionId { get; } = Guid.NewGuid().ToString("N")[..8];
     }
 
-    public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
+    public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, DownloadLogStore logStore, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
     {
         _api = api;
         _settings = settings;
@@ -208,6 +211,7 @@ public class DownloadService
         _tagging = tagging;
         _loc = loc;
         _logger = logger;
+        _logStore = logStore;
 
         _appCt = _appCts.Token;
         // Sans cela, `docker stop` attendrait le délai de grâce complet pendant qu'un téléchargement
@@ -215,6 +219,22 @@ public class DownloadService
         lifetime.ApplicationStopping.Register(() => { try { _appCts.Cancel(); } catch { } });
 
         MigrateTempFolder();
+        RestoreLogs();
+    }
+
+    /// <summary>
+    /// Journal de chaque compte tel qu'il était à l'arrêt précédent. Sa file, elle, repart vide :
+    /// elle n'est pas enregistrée. Lecture des fichiers hors du verrou ; seuls les comptes existants
+    /// sont lus.
+    /// </summary>
+    private void RestoreLogs()
+    {
+        foreach (var account in _users.All())
+        {
+            var lines = _logStore.Load(account.Id, LogMaxLines);
+            if (lines.Count == 0) continue;
+            lock (_gate) LaneLocked(account.Id).Log.AddRange(lines);
+        }
     }
 
     /// <summary>Déplace qbdlx-temp de /downloads vers /config (installations existantes).</summary>
@@ -578,6 +598,9 @@ public class DownloadService
         lock (_gate)
         {
             if (_lanes.TryGetValue(ownerId, out lane)) lane.Log.Clear();
+            // Sous _gate, comme les ajouts : une ligne écrite juste avant l'effacement ne peut pas
+            // reparaître après lui dans le fichier.
+            _logStore.Clear(ownerId);
         }
         if (lane != null) RaiseProgress(lane, force: true);
     }
@@ -610,7 +633,8 @@ public class DownloadService
 
     /// <summary>
     /// À la suppression d'un compte : ses éléments en attente disparaissent, celui en cours est
-    /// annulé, son journal est vidé. Les fichiers déjà téléchargés ne sont pas touchés.
+    /// annulé, son journal est vidé et son fichier de journal supprimé. Les fichiers déjà
+    /// téléchargés ne sont pas touchés.
     /// </summary>
     public void RemoveAllFor(string ownerId)
     {
@@ -624,6 +648,7 @@ public class DownloadService
                 cts = lane.ItemCts;
                 lane.Log.Clear();
             }
+            _logStore.Delete(ownerId);
         }
         try { cts?.Cancel(); } catch (ObjectDisposedException) { }
         RaiseQueueChanged(ownerId);
@@ -710,11 +735,21 @@ public class DownloadService
     }
 
     /// <summary>Purge par tranches de 400 lignes, moins coûteuse qu'un décalage à chaque ajout ; pas
-    /// d'autre effacement automatique. Sous _gate.</summary>
-    private static void AppendLogLocked(Lane lane, string msg)
+    /// d'autre effacement automatique. Sous _gate : l'ordre des écritures demandées au fichier est
+    /// celui des lignes en mémoire.</summary>
+    private void AppendLogLocked(Lane lane, string msg)
     {
         lane.Log.Add(msg);
-        if (lane.Log.Count > LogMaxLines) lane.Log.RemoveRange(0, LogTrimLines);
+        if (lane.Log.Count > LogMaxLines)
+        {
+            lane.Log.RemoveRange(0, LogTrimLines);
+            // Le fichier suit la purge, réécrit d'un bloc : il ne grossit jamais au-delà de la limite.
+            _logStore.Replace(lane.OwnerId, lane.Log.ToList());
+        }
+        else
+        {
+            _logStore.Append(lane.OwnerId, msg);
+        }
     }
 
     private void Log(string ownerId, string msg)

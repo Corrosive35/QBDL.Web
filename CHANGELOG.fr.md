@@ -23,6 +23,13 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   - Même album déjà dans la file : en attente, la nouvelle demande remplace sa sélection, sans
     doublon ; en cours, elle est refusée (« Déjà dans la file ») ; terminé, il est remis en attente
     avec la nouvelle sélection.
+- **Journal de téléchargement conservé d'un redémarrage à l'autre** : chaque compte retrouve son
+  journal après un redémarrage du conteneur ou une mise à jour de l'image, mêmes lignes dans le même
+  ordre. Il est enregistré dans `/config/logs/<identifiant du compte>.jsonl`, un fichier par compte,
+  nommé d'après l'identifiant interne du compte : un renommage n'y change rien. La limite ne change
+  pas : au-delà de 1 200 lignes, les 400 plus anciennes partent, sur le disque comme en mémoire.
+  « Effacer le journal » vide aussi le fichier, et la suppression d'un compte le supprime. La file
+  d'attente, elle, repart toujours vide après un redémarrage.
 
 ### Fixed
 - Album reçu sans pistes : Qobuz renvoie parfois un album dont la liste de pistes est vide, puis la

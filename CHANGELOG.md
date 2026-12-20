@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Same album already in the queue: while pending, the new request replaces its selection,
     without a duplicate; while running, it is refused ("Already in the queue"); once finished, it
     goes back to pending with the new selection.
+- **Download log kept across restarts**: each account finds its log again after a container
+  restart or an image update, with the same lines in the same order. It is saved in
+  `/config/logs/<account id>.jsonl`, one file per account, named after the account's internal
+  identifier, so renaming the account changes nothing. The limit is unchanged: past 1,200 lines,
+  the 400 oldest go, on disk as in memory. "Clear log" also empties the file, and deleting an
+  account deletes it. The queue itself still starts empty after a restart.
 
 ### Fixed
 - Album received with no tracks: Qobuz sometimes returns an album with an empty track list, then

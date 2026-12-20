@@ -101,7 +101,7 @@ Open your browser at **http://localhost:8080**
 | Path | Description |
 |------|-------------|
 | `/downloads` | Where downloaded music files are saved |
-| `/config` | Persistent configuration: `settings.json` (shared Qobuz account) and `users.json` (accounts and their settings) |
+| `/config` | Persistent configuration: `settings.json` (shared Qobuz account), `users.json` (accounts and their settings) and `logs/` (each account's download log) |
 
 ### File permissions
 
