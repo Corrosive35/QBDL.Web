@@ -28,8 +28,29 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   ordre. Il est enregistré dans `/config/logs/<identifiant du compte>.jsonl`, un fichier par compte,
   nommé d'après l'identifiant interne du compte : un renommage n'y change rien. La limite ne change
   pas : au-delà de 1 200 lignes, les 400 plus anciennes partent, sur le disque comme en mémoire.
-  « Effacer le journal » vide aussi le fichier, et la suppression d'un compte le supprime. La file
-  d'attente, elle, repart toujours vide après un redémarrage.
+  « Effacer le journal » vide aussi le fichier, et la suppression d'un compte le supprime.
+- **File d'attente conservée d'un redémarrage à l'autre** : chaque compte retrouve toute sa file
+  après un redémarrage du conteneur ou une mise à jour de l'image : éléments en attente, terminés,
+  en échec et annulés, dans le même ordre, avec leur état, leur erreur, leurs dates, leur titre,
+  leur sous-titre, leur pochette et leur sélection de pistes. La progression en direct
+  (pourcentage, vitesse) n'est pas conservée.
+  - Un élément en cours à l'arrêt du conteneur repasse en attente et reprend depuis le début. La
+    file reprend toute seule au démarrage s'il reste des éléments en attente, sauf si les
+    téléchargements sont bloqués faute d'abonnement.
+  - Pour cela, la connexion Qobuz enregistrée est rétablie dès le démarrage du serveur, avec la
+    vérification du compte (abonnement, offre) qui se faisait jusqu'ici à la première page ouverte.
+  - Enregistrée dans `/config/queue/<identifiant du compte>.json`, un fichier par compte, nommé
+    comme le journal. Les changements sont écrits par rafales, à quelques secondes d'intervalle et à
+    l'arrêt du serveur, dans un fichier temporaire qui remplace ensuite l'ancien. Un fichier absent
+    ou illisible donne une file vide ; un compte supprimé entre-temps ne télécharge rien.
+  - Aucune limite sur les éléments en attente. Jusqu'à 5 000 éléments terminés, en échec ou
+    annulés sont gardés par compte ; au-delà, les plus anciens (par heure de fin) partent.
+  - « Vider la file », « Effacer les terminés », le retrait d'un élément et la suppression d'un
+    compte s'appliquent aussi au fichier.
+- **« Afficher plus » dans la file** : la page Téléchargement affiche tous les éléments en cours et
+  en attente, puis les 100 terminés, en échec ou annulés les plus récents ; « Afficher plus » en
+  ajoute 100 à chaque clic et indique combien il en reste. Les éléments masqués comptent toujours
+  pour les marques « Déjà téléchargé » et le grisage des boutons de la Recherche.
 
 ### Fixed
 - Album reçu sans pistes : Qobuz renvoie parfois un album dont la liste de pistes est vide, puis la

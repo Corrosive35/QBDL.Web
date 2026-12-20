@@ -8,17 +8,19 @@
 @inject AmbianceService Ambiance
 @inherits LocalizedComponentBase
 
-@* Instantanés pris une fois par rendu : le worker mute les collections sur un autre thread, les
-   énumérer lèverait « Collection was modified ». Filtrés sur l'utilisateur connecté. *@
+@* Instantanés : le worker mute les collections sur un autre thread, les énumérer lèverait
+   « Collection was modified ». Filtrés sur l'utilisateur connecté. La file (_view) n'est relue
+   que lorsqu'elle change, pas à chaque progression : seuls ses éléments affichés sont rendus. *@
 @{
-    var queue = Download.QueueSnapshot(_me);
+    var view = _view ??= Download.QueueViewFor(_me, _finishedShown);
     var log = Download.LogSnapshot(_me);
     var progress = Download.ProgressFor(_me);
-    var running = queue.FirstOrDefault(i => i.Status == QueueItemStatus.Running);
-    var firstPending = queue.FirstOrDefault(i => i.Status == QueueItemStatus.Pending);
-    var lastPending = queue.LastOrDefault(i => i.Status == QueueItemStatus.Pending);
-    var pendingCount = queue.Count(i => i.Status == QueueItemStatus.Pending);
-    var finishedCount = queue.Count(i => i.IsFinished);
+    var running = view.Active.FirstOrDefault(i => i.Status == QueueItemStatus.Running);
+    var firstPending = view.Active.FirstOrDefault(i => i.Status == QueueItemStatus.Pending);
+    var lastPending = view.Active.LastOrDefault(i => i.Status == QueueItemStatus.Pending);
+    var pendingCount = view.Active.Count(i => i.Status == QueueItemStatus.Pending);
+    var finishedCount = view.FinishedTotal;
+    var hiddenCount = view.FinishedTotal - view.Finished.Count;
 }
 
 <h3 style="margin-bottom:16px;">@Loc["download.title"]</h3>
@@ -135,9 +137,9 @@
     <section class="dl-queue" aria-labelledby="queue-title">
         <div class="section-head">
             <h4 id="queue-title" class="section-title">@Loc["queue.title"]</h4>
-            @if (queue.Count > 0)
+            @if (view.Total > 0)
             {
-                <span class="section-count">@Loc.P("queue.count", queue.Count)</span>
+                <span class="section-count">@Loc.P("queue.count", view.Total)</span>
             }
             <span class="section-tools">
                 @if (finishedCount > 0)
@@ -151,7 +153,7 @@
             </span>
         </div>
 
-        @if (queue.Count == 0)
+        @if (view.Total == 0)
         {
             <p class="queue-empty">@Loc["queue.empty"]</p>
         }
@@ -159,8 +161,9 @@
         {
             <div class="queue-list">
                 @* @key est indispensable : sans lui, réordonner fait réutiliser les nœuds en place par
-                   Blazor et les états disabled des flèches se désynchronisent de la ligne affichée. *@
-                @foreach (var it in queue)
+                   Blazor et les états disabled des flèches se désynchronisent de la ligne affichée.
+                   En cours et en attente d'abord, tous ; puis les terminés, les plus récents d'abord. *@
+                @foreach (var it in view.Active.Concat(view.Finished))
                 {
                     <div class="qrow @RowClass(it)" @key="it.Id">
                         @if (!string.IsNullOrEmpty(it.Thumbnail))
@@ -218,6 +221,10 @@
                     </div>
                 }
             </div>
+            @if (hiddenCount > 0)
+            {
+                <button type="button" class="lnk queue-more" @onclick="ShowMoreFinished">@Loc.P("queue.showMore", hiddenCount)</button>
+            }
         }
     </section>
 
@@ -251,6 +258,15 @@
     private ElementReference _logRef;
     private int _lastLogCount = -1;
 
+    // Terminés affichés : les 100 plus récents, puis 100 de plus à chaque « Afficher plus ». Tous
+    // restent gardés (DownloadService.QueueMaxFinished) et comptent pour la Recherche.
+    private const int FinishedPageSize = 100;
+    private int _finishedShown = FinishedPageSize;
+
+    // Vue de la file, relue seulement quand la file change (OnQueueChanged) ou que l'on en affiche
+    // plus : les rendus dus à la progression en direct la réutilisent telle quelle.
+    private QueueView? _view;
+
     // Capturé une fois : les événements de la file arrivent depuis les workers, hors du circuit, et
     // n'ont qu'à comparer un identifiant.
     private string _me = "";
@@ -261,8 +277,25 @@
         _me = Guard.UserId;
         if (!Api.IsLoggedIn) { Nav.NavigateTo("/login"); return; }
         Download.OnProgressChanged += OnProgress;
-        Download.OnQueueChanged += OnProgress;
+        Download.OnQueueChanged += OnQueueChanged;
         UpdateAmbiance();
+    }
+
+    private void OnQueueChanged(string? ownerId)
+    {
+        if (ownerId != null && ownerId != _me) return;
+        InvokeAsync(() =>
+        {
+            _view = null;
+            UpdateAmbiance();
+            StateHasChanged();
+        });
+    }
+
+    private void ShowMoreFinished()
+    {
+        _finishedShown += FinishedPageSize;
+        _view = null;
     }
 
     // Les autres utilisateurs téléchargent en même temps : ne se redessiner que pour sa propre file.
@@ -282,7 +315,8 @@
     private void UpdateAmbiance()
     {
         var current = Download.ProgressFor(_me).CurrentAlbum?.Image?.Thumbnail;
-        var covers = Download.QueueSnapshot(_me).Select(i => i.Thumbnail).Prepend(current);
+        var view = _view ??= Download.QueueViewFor(_me, _finishedShown);
+        var covers = view.Active.Concat(view.Finished).Select(i => i.Thumbnail).Prepend(current);
         Ambiance.SetCovers(this, covers);
     }
 
@@ -368,7 +402,7 @@
     {
         base.Dispose();
         Download.OnProgressChanged -= OnProgress;
-        Download.OnQueueChanged -= OnProgress;
+        Download.OnQueueChanged -= OnQueueChanged;
         Ambiance.Clear(this);
     }
 }

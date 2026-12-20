@@ -109,7 +109,7 @@ Ouvrez ensuite votre navigateur à l'adresse **http://localhost:8080**
 | Chemin | Description |
 |------|-------------|
 | `/downloads` | Dossier où sont enregistrés les fichiers musicaux téléchargés |
-| `/config` | Configuration persistante : `settings.json` (compte Qobuz partagé), `users.json` (comptes et leurs réglages) et `logs/` (journal de téléchargement de chaque compte) |
+| `/config` | Configuration persistante : `settings.json` (compte Qobuz partagé), `users.json` (comptes et leurs réglages), `logs/` (journal de téléchargement de chaque compte) et `queue/` (file d'attente de chaque compte) |
 
 ### Droits sur les fichiers
 

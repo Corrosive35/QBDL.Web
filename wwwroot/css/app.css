@@ -1583,6 +1583,7 @@ select {
 
 .queue-list { display: flex; flex-direction: column; }
 .queue-empty { padding: 14px 2px; font-size: 14px; color: var(--t2-texte-2); }
+.queue-more { align-self: center; margin: 12px auto 2px; display: block; }
 
 .qrow {
     display: grid;

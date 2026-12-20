@@ -183,6 +183,8 @@
   "queue.action.retry": "Relancer",
   "queue.clearPending": "Vider la file",
   "queue.clearFinished": "Effacer les terminés",
+  "queue.showMore.one": "Afficher plus ({0} restant)",
+  "queue.showMore.other": "Afficher plus ({0} restants)",
   "queue.clearLog": "Effacer le journal",
   "queue.cancelCurrentHint": "Abandonner cet élément et passer au suivant",
   "queue.skipHint": "Passer l'album en cours et poursuivre cet élément",

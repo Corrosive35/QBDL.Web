@@ -56,7 +56,7 @@
 
     private void Refresh()
     {
-        _item = Download.QueueSnapshot(_userId).FirstOrDefault(i => i.Status == QueueItemStatus.Running);
+        _item = Download.RunningItem(_userId);
         _percent = _item == null ? 0 : Math.Clamp(Download.ProgressFor(_userId).Percent, 0, 100);
     }
 

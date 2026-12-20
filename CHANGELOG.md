@@ -25,7 +25,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/config/logs/<account id>.jsonl`, one file per account, named after the account's internal
   identifier, so renaming the account changes nothing. The limit is unchanged: past 1,200 lines,
   the 400 oldest go, on disk as in memory. "Clear log" also empties the file, and deleting an
-  account deletes it. The queue itself still starts empty after a restart.
+  account deletes it.
+- **Download queue kept across restarts**: each account finds its whole queue again after a
+  container restart or an image update: pending, done, failed and cancelled items, in the same
+  order, with their status, error, dates, title, subtitle, cover and track selection. Live progress
+  (percentage, speed) is not kept.
+  - An item that was running when the container stopped goes back to pending and starts over. The
+    queue resumes on its own at startup as soon as pending items remain, unless downloads are
+    blocked for lack of a subscription.
+  - To make that possible, the saved Qobuz sign-in is restored when the server starts, along with
+    the account check that used to run on the first page opened (subscription, plan).
+  - Saved in `/config/queue/<account id>.json`, one file per account, named like the log. Changes
+    are written in batches, a couple of seconds apart and when the server stops, through a
+    temporary file that then replaces the old one. A missing or unreadable file gives an empty
+    queue; an account deleted in the meantime downloads nothing.
+  - No limit on pending items. Up to 5,000 done, failed or cancelled items are kept per account;
+    past that, the oldest (by end time) go.
+  - "Clear queue", "Clear finished", removing an item and deleting an account apply to the file
+    as well.
+- **"Show more" in the queue**: the Download page shows every running and pending item, then the
+  100 most recent done, failed or cancelled ones; "Show more" adds 100 at a time and shows how many
+  remain. Hidden items still count for the "Already downloaded" marks and disabled buttons in
+  Search.
 
 ### Fixed
 - Album received with no tracks: Qobuz sometimes returns an album with an empty track list, then

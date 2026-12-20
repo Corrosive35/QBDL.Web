@@ -183,6 +183,8 @@
   "queue.action.retry": "Retry",
   "queue.clearPending": "Clear queue",
   "queue.clearFinished": "Clear finished",
+  "queue.showMore.one": "Show more ({0} left)",
+  "queue.showMore.other": "Show more ({0} left)",
   "queue.clearLog": "Clear log",
   "queue.cancelCurrentHint": "Abandon this item and move to the next one",
   "queue.skipHint": "Skip the current album and continue this item",

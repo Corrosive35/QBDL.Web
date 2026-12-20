@@ -76,6 +76,14 @@ public class DownloadProgress
     public string? CurrentQueueItemId { get; set; }
 }
 
+/// <summary>File d'un compte pour la page Téléchargement : tous les éléments en cours et en attente,
+/// dans l'ordre de la file, puis les terminés, en échec ou annulés les plus récents d'abord, limités
+/// à ce que la page affiche. Les autres restent gardés, et comptés dans FinishedTotal.</summary>
+public sealed record QueueView(IReadOnlyList<QueueItem> Active, IReadOnlyList<QueueItem> Finished, int FinishedTotal)
+{
+    public int Total => Active.Count + FinishedTotal;
+}
+
 /// <summary>Les champs d'affichage, comme la sélection de pistes d'un album, ne sont connus que
 /// depuis la page Recherche.</summary>
 public record QueueRequest(string Url, string? Label = null, string? SubLabel = null, string? Thumbnail = null,
@@ -102,6 +110,7 @@ public class DownloadService
     private readonly LocalizationService _loc;
     private readonly ILogger<DownloadService> _logger;
     private readonly DownloadLogStore _logStore;
+    private readonly DownloadQueueStore _queueStore;
 
     // ─── État partagé ───
     // Un seul verrou pour la file, les Lane et les index dérivés. Le rendu ne lit que des
@@ -132,6 +141,22 @@ public class DownloadService
     // de 1 200 lignes, les 400 plus anciennes partent ; il en reste donc entre 800 et 1 200.
     private const int LogMaxLines = 1200;
     private const int LogTrimLines = 400;
+
+    // Éléments terminés, en échec ou annulés gardés par compte, en mémoire comme dans son fichier
+    // (DownloadQueueStore) : au-delà, les plus anciens (FinishedAt) sont retirés. Aucune limite sur
+    // les éléments en attente : un travail demandé n'est jamais jeté.
+    public const int QueueMaxFinished = 5000;
+
+    // Les changements de la file sont enregistrés par rafales : un fichier de quelques milliers
+    // d'éléments n'est pas réécrit à chaque changement d'état.
+    private static readonly TimeSpan QueueSaveDelay = TimeSpan.FromSeconds(2);
+
+    // Comptes dont la file a changé depuis le dernier enregistrement. Sous _gate.
+    private readonly HashSet<string> _dirtyQueues = new(StringComparer.Ordinal);
+    private int _queueSaveScheduled;
+    // Sérialise instantané et écriture : un enregistrement plus récent ne peut pas être écrasé par
+    // un plus ancien. Toujours pris avant _gate, jamais sous lui.
+    private readonly object _queueSaveGate = new();
 
     // Progression d'un utilisateur qui n'a encore rien lancé. Jamais mutée.
     private static readonly DownloadProgress IdleProgress = new();
@@ -202,7 +227,7 @@ public class DownloadService
         public string SessionId { get; } = Guid.NewGuid().ToString("N")[..8];
     }
 
-    public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, DownloadLogStore logStore, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
+    public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, DownloadLogStore logStore, DownloadQueueStore queueStore, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
     {
         _api = api;
         _settings = settings;
@@ -212,20 +237,89 @@ public class DownloadService
         _loc = loc;
         _logger = logger;
         _logStore = logStore;
+        _queueStore = queueStore;
 
         _appCt = _appCts.Token;
         // Sans cela, `docker stop` attendrait le délai de grâce complet pendant qu'un téléchargement
         // continue dans le vide.
-        lifetime.ApplicationStopping.Register(() => { try { _appCts.Cancel(); } catch { } });
+        // Puis la file est enregistrée telle quelle : l'élément en cours y figure « en cours », et
+        // repassera en attente au démarrage suivant.
+        lifetime.ApplicationStopping.Register(() =>
+        {
+            try { _appCts.Cancel(); } catch { }
+            SaveQueues();
+        });
 
         MigrateTempFolder();
         RestoreLogs();
+        RestoreQueue();
+
+        // Connexion Qobuz établie ou rétablie (démarrage, page de connexion, connexion du compte) :
+        // les files qui attendaient repartent.
+        _api.CredentialsChanged += OnQobuzCredentialsChanged;
     }
 
     /// <summary>
-    /// Journal de chaque compte tel qu'il était à l'arrêt précédent. Sa file, elle, repart vide :
-    /// elle n'est pas enregistrée. Lecture des fichiers hors du verrou ; seuls les comptes existants
-    /// sont lus.
+    /// File de chaque compte telle qu'elle était à l'arrêt précédent. Un élément resté « en cours »
+    /// repasse en attente et reprendra depuis le début ; les éléments d'un compte supprimé entre-temps
+    /// ne sont pas chargés. Les files ne repartent que si le compte Qobuz est connecté : sinon chaque
+    /// élément échouerait. Program.cs rétablit cette connexion avant de construire ce service.
+    /// </summary>
+    private void RestoreQueue()
+    {
+        var restored = new List<(string Owner, List<QueueItem> Items)>();
+        foreach (var account in _users.All())
+        {
+            var items = _queueStore.Load(account.Id);
+            if (items.Count > 0) restored.Add((account.Id, items));
+        }
+
+        lock (_gate)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (owner, items) in restored)
+            {
+                foreach (var item in items)
+                {
+                    // L'unicité par URL tient aussi pour un fichier modifié à la main.
+                    if (!seen.Add(Key(owner, item.Url))) continue;
+                    if (item.Status == QueueItemStatus.Running)
+                    {
+                        item.Status = QueueItemStatus.Pending;
+                        item.StartedAt = null;
+                    }
+                    _queue.Add(item);
+                }
+                TrimFinishedLocked(owner);
+                // Réécrit au premier enregistrement : le fichier reflète la file nettoyée.
+                _dirtyQueues.Add(owner);
+            }
+            RebuildIndexesLocked();
+            if (_api.IsLoggedIn) StartPendingLanesLocked();
+        }
+        if (restored.Count > 0) ScheduleQueueSave();
+    }
+
+    private void OnQobuzCredentialsChanged()
+    {
+        if (!_api.IsLoggedIn) return;
+        lock (_gate) StartPendingLanesLocked();
+    }
+
+    /// <summary>Démarre le worker de chaque compte qui a des éléments en attente. Le blocage
+    /// d'abonnement est respecté : un worker bloqué se retire sans rien prendre.</summary>
+    private void StartPendingLanesLocked()
+    {
+        var owners = _queue.Where(i => i.Status == QueueItemStatus.Pending)
+                           .Select(i => i.OwnerId)
+                           .Distinct()
+                           .ToList();
+        foreach (var owner in owners) StartLaneLocked(owner);
+    }
+
+    /// <summary>
+    /// Journal de chaque compte tel qu'il était à l'arrêt précédent. Lecture des fichiers hors du
+    /// verrou ; seuls les comptes existants sont lus.
     /// </summary>
     private void RestoreLogs()
     {
@@ -279,6 +373,33 @@ public class DownloadService
     public IReadOnlyList<QueueItem> QueueSnapshot(string ownerId)
     {
         lock (_gate) return _queue.Where(i => i.OwnerId == ownerId).ToList();
+    }
+
+    /// <summary>Même garantie que <see cref="QueueSnapshot"/>, sans recopier les milliers d'éléments
+    /// terminés que la page n'affiche pas.</summary>
+    public QueueView QueueViewFor(string ownerId, int finishedLimit)
+    {
+        lock (_gate)
+        {
+            var active = new List<QueueItem>();
+            var finished = new List<QueueItem>();
+            foreach (var it in _queue)
+            {
+                if (it.OwnerId != ownerId) continue;
+                (it.IsFinished ? finished : active).Add(it);
+            }
+            var shown = finished.OrderByDescending(i => i.FinishedAt ?? i.EnqueuedAt)
+                                .Take(Math.Max(0, finishedLimit))
+                                .ToList();
+            return new QueueView(active, shown, finished.Count);
+        }
+    }
+
+    /// <summary>Élément en cours de ce compte, ou null : pour la pastille « En cours », rafraîchie à
+    /// chaque progression, sans recopier la file.</summary>
+    public QueueItem? RunningItem(string ownerId)
+    {
+        lock (_gate) return _queue.FirstOrDefault(i => i.OwnerId == ownerId && i.Status == QueueItemStatus.Running);
     }
 
     public IReadOnlyList<string> LogSnapshot(string ownerId)
@@ -393,6 +514,7 @@ public class DownloadService
                 if (!string.IsNullOrWhiteSpace(label)) existing.Label = label!;
                 if (!string.IsNullOrWhiteSpace(subLabel)) existing.SubLabel = subLabel;
                 if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
+                MarkQueueDirtyLocked(ownerId);
                 result = EnqueueResult.Updated;
             }
             else if (existing is { IsFinished: false })
@@ -415,7 +537,7 @@ public class DownloadService
                 if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
                 _queue.Remove(existing);
                 _queue.Add(existing);
-                ReindexLocked();
+                ReindexLocked(ownerId);
                 result = EnqueueResult.Requeued;
             }
             else
@@ -432,7 +554,7 @@ public class DownloadService
                     TrackIds = selection,
                     TrackTotal = selectionTotal
                 });
-                ReindexLocked();
+                ReindexLocked(ownerId);
                 result = EnqueueResult.Added;
             }
 
@@ -509,7 +631,7 @@ public class DownloadService
         lock (_gate)
         {
             changed = _queue.RemoveAll(i => i.OwnerId == ownerId && i.Status == QueueItemStatus.Pending) > 0;
-            if (changed) ReindexLocked();
+            if (changed) ReindexLocked(ownerId);
         }
         if (changed) RaiseQueueChanged(ownerId);
     }
@@ -520,7 +642,7 @@ public class DownloadService
         lock (_gate)
         {
             changed = _queue.RemoveAll(i => i.OwnerId == ownerId && i.IsFinished) > 0;
-            if (changed) ReindexLocked();
+            if (changed) ReindexLocked(ownerId);
         }
         if (changed) RaiseQueueChanged(ownerId);
     }
@@ -533,7 +655,7 @@ public class DownloadService
             // L'élément en cours ne se retire pas : il faut d'abord l'annuler.
             changed = _queue.RemoveAll(i => i.Id == itemId && i.OwnerId == ownerId
                                             && i.Status != QueueItemStatus.Running) > 0;
-            if (changed) ReindexLocked();
+            if (changed) ReindexLocked(ownerId);
         }
         if (changed) RaiseQueueChanged(ownerId);
     }
@@ -560,6 +682,7 @@ public class DownloadService
                 {
                     (_queue[idx], _queue[target]) = (_queue[target], _queue[idx]);
                     changed = true;   // l'ordre change, pas les statuts : pas de réindexation
+                    MarkQueueDirtyLocked(ownerId);
                 }
             }
         }
@@ -581,7 +704,7 @@ public class DownloadService
                 item.EnqueuedAt = DateTime.UtcNow;
                 _queue.Remove(item);
                 _queue.Add(item);
-                ReindexLocked();
+                ReindexLocked(ownerId);
                 // « Relancer » est le geste naturel après un renouvellement d'abonnement : il lève
                 // le blocage, sans quoi le clic resterait sans effet.
                 _subscriptionBlocked = false;
@@ -618,23 +741,16 @@ public class DownloadService
             wasBlocked = _subscriptionBlocked;
             _subscriptionBlocked = false;
 
-            if (wasBlocked)
-            {
-                var owners = _queue.Where(i => i.Status == QueueItemStatus.Pending)
-                                   .Select(i => i.OwnerId)
-                                   .Distinct()
-                                   .ToList();
-                foreach (var owner in owners) StartLaneLocked(owner);
-            }
+            if (wasBlocked) StartPendingLanesLocked();
         }
 
         if (wasBlocked) RaiseQueueChanged(null);
     }
 
     /// <summary>
-    /// À la suppression d'un compte : ses éléments en attente disparaissent, celui en cours est
-    /// annulé, son journal est vidé et son fichier de journal supprimé. Les fichiers déjà
-    /// téléchargés ne sont pas touchés.
+    /// À la suppression d'un compte : ses éléments disparaissent, celui en cours est annulé (il quitte
+    /// la file à sa fin), son journal est vidé, et ses fichiers de journal et de file sont supprimés.
+    /// Les fichiers déjà téléchargés ne sont pas touchés.
     /// </summary>
     public void RemoveAllFor(string ownerId)
     {
@@ -642,7 +758,7 @@ public class DownloadService
         lock (_gate)
         {
             _queue.RemoveAll(i => i.OwnerId == ownerId && i.Status != QueueItemStatus.Running);
-            ReindexLocked();
+            ReindexLocked(ownerId);
             if (_lanes.TryGetValue(ownerId, out var lane))
             {
                 cts = lane.ItemCts;
@@ -651,15 +767,25 @@ public class DownloadService
             _logStore.Delete(ownerId);
         }
         try { cts?.Cancel(); } catch (ObjectDisposedException) { }
+        // Sans attendre la rafale suivante : la file du compte ne doit pas lui survivre.
+        SaveQueues();
         RaiseQueueChanged(ownerId);
     }
 
     // ─── Mécanique interne ───
 
-    /// <summary>À appeler sous _gate après toute mutation de statut ou de composition de la file.
-    /// Reconstruire les index plutôt que d'y appliquer des deltas : la file compte quelques
-    /// dizaines d'éléments au plus, et un index dérivé ne peut alors pas diverger de sa source.</summary>
-    private void ReindexLocked()
+    /// <summary>À appeler sous _gate après toute mutation de statut ou de composition de la file de
+    /// ce compte : index reconstruits, et file du compte enregistrée à la prochaine rafale.</summary>
+    private void ReindexLocked(string ownerId)
+    {
+        RebuildIndexesLocked();
+        MarkQueueDirtyLocked(ownerId);
+    }
+
+    /// <summary>Reconstruire les index plutôt que d'y appliquer des deltas : un parcours de quelques
+    /// milliers d'éléments à chaque changement d'état reste négligeable, et un index dérivé ne peut
+    /// alors pas diverger de sa source. Ils couvrent tous les éléments gardés, affichés ou non.</summary>
+    private void RebuildIndexesLocked()
     {
         _activeUrls.Clear();
         _doneUrls.Clear();
@@ -698,14 +824,80 @@ public class DownloadService
     /// par ici, c'est ce qui garantit que les index restent cohérents.</summary>
     private void SetStatus(QueueItem item, QueueItemStatus status, string? error = null)
     {
+        // Hors verrou (UserStore a le sien) : l'élément en cours d'un compte supprimé (RemoveAllFor)
+        // quitte la file à sa fin, ou à l'arrêt de l'application, au lieu d'y rester sans propriétaire,
+        // et son fichier avec lui.
+        var orphan = status != QueueItemStatus.Running && _users.Find(item.OwnerId) == null;
+
         lock (_gate)
         {
             item.Status = status;
             item.Error = error;
-            if (item.IsFinished) item.FinishedAt = DateTime.UtcNow;
-            ReindexLocked();
+            if (item.IsFinished)
+            {
+                item.FinishedAt = DateTime.UtcNow;
+                TrimFinishedLocked(item.OwnerId);
+            }
+            if (orphan) _queue.Remove(item);
+            ReindexLocked(item.OwnerId);
         }
         RaiseQueueChanged(item.OwnerId);
+    }
+
+    /// <summary>Garde au plus <see cref="QueueMaxFinished"/> éléments terminés, en échec ou annulés pour
+    /// ce compte : les plus anciens partent. Les éléments en attente ne sont jamais touchés.</summary>
+    private void TrimFinishedLocked(string ownerId)
+    {
+        var finished = _queue.Where(i => i.OwnerId == ownerId && i.IsFinished).ToList();
+        if (finished.Count <= QueueMaxFinished) return;
+
+        var drop = finished.OrderBy(i => i.FinishedAt ?? i.EnqueuedAt)
+                           .Take(finished.Count - QueueMaxFinished)
+                           .ToHashSet();
+        _queue.RemoveAll(drop.Contains);
+    }
+
+    // ─── Enregistrement de la file ───
+
+    private void MarkQueueDirtyLocked(string ownerId)
+    {
+        _dirtyQueues.Add(ownerId);
+        ScheduleQueueSave();
+    }
+
+    /// <summary>Un seul enregistrement programmé à la fois ; les changements survenus d'ici là partent
+    /// avec lui. Sans verrou : peut être appelé sous _gate.</summary>
+    private void ScheduleQueueSave()
+    {
+        if (Interlocked.Exchange(ref _queueSaveScheduled, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(QueueSaveDelay, _appCt); }
+            catch (OperationCanceledException) { }
+            // Remis à zéro avant l'instantané : un changement qui suit en programme un autre.
+            Interlocked.Exchange(ref _queueSaveScheduled, 0);
+            SaveQueues();
+        });
+    }
+
+    /// <summary>Écrit la file des comptes qui ont changé. L'instantané est pris sous _gate, l'écriture
+    /// se fait hors de lui. Une file vide supprime le fichier du compte.</summary>
+    private void SaveQueues()
+    {
+        lock (_queueSaveGate)
+        {
+            List<(string Owner, List<QueueFileEntry> Entries)> snapshots;
+            lock (_gate)
+            {
+                var owners = _dirtyQueues.ToList();
+                _dirtyQueues.Clear();
+                snapshots = owners
+                    .Select(o => (o, _queue.Where(i => i.OwnerId == o).Select(QueueFileEntry.From).ToList()))
+                    .ToList();
+            }
+            foreach (var (owner, entries) in snapshots)
+                _queueStore.Write(owner, entries);
+        }
     }
 
     private void RaiseProgress(Lane lane, bool force = false)
@@ -802,7 +994,7 @@ public class DownloadService
                 {
                     item.Status = QueueItemStatus.Running;
                     item.StartedAt = DateTime.UtcNow;
-                    ReindexLocked();
+                    ReindexLocked(lane.OwnerId);
                 }
                 else
                 {
@@ -938,11 +1130,18 @@ public class DownloadService
             Log(run, l["log.complete"]);
             SetStatus(item, QueueItemStatus.Completed);
         }
+        catch (Exception) when (_appCt.IsCancellationRequested)
+        {
+            // Arrêt de l'application (docker stop, mise à jour de l'image) : l'élément n'a ni échoué
+            // ni été annulé par l'utilisateur. Il repasse en attente, à sa place, et reprendra depuis
+            // le début au démarrage suivant. Rien au journal : le processus s'éteint.
+            lock (_gate) item.StartedAt = null;
+            SetStatus(item, QueueItemStatus.Pending);
+        }
         catch (OperationCanceledException)
         {
-            // Annulation utilisateur : on le signale et on enchaîne. Arrêt applicatif : inutile de
-            // journaliser, le processus s'éteint et la boucle sortira sur _appCt.
-            if (!_appCt.IsCancellationRequested) Log(run, l["log.aborted"]);
+            // Annulation utilisateur : on le signale et on enchaîne.
+            Log(run, l["log.aborted"]);
             SetStatus(item, QueueItemStatus.Cancelled);
         }
         catch (SubscriptionRequiredException ex)

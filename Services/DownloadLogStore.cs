@@ -134,13 +134,15 @@ public sealed class DownloadLogStore
         _ops.Writer.TryWrite(op);
     }
 
-    private string PathFor(string ownerId)
-    {
-        var name = SafeId.IsMatch(ownerId)
+    private string PathFor(string ownerId) => Path.Combine(_dir, FileStemFor(ownerId) + ".jsonl");
+
+    /// <summary>Nom de fichier d'un compte, sans extension : son identifiant, ou l'empreinte de
+    /// celui-ci s'il contient autre chose que des lettres, chiffres, tirets et tirets bas. Partagé
+    /// avec <see cref="DownloadQueueStore"/>.</summary>
+    public static string FileStemFor(string ownerId) =>
+        SafeId.IsMatch(ownerId)
             ? ownerId
             : Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(ownerId))).ToLowerInvariant();
-        return Path.Combine(_dir, name + ".jsonl");
-    }
 
     private async Task PumpAsync()
     {
