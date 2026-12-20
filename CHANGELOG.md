@@ -55,6 +55,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before. While folded, its lines are neither drawn nor scrolled.
 
 ### Fixed
+- Interface not refreshed after an update: the browser, and the Android app's WebView, could keep
+  the previous stylesheet, whose address never changed from one version to the next, and show new
+  elements with the browser's default look until a reload without cache. The stylesheet address
+  now carries a fingerprint of its content (`css/app.css?v=…`), so it changes with every update
+  that touches the file. Same for the icon, the home-screen icon and the web app manifest.
 - Album received with no tracks: Qobuz sometimes returns an album with an empty track list, then
   the full one a few minutes later. The download used to create the folder, save the cover and
   end as "Done" without a single line in the log. It now stops before writing anything, logs "No

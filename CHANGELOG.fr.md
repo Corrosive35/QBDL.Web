@@ -60,6 +60,12 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   affichées ni défilées.
 
 ### Fixed
+- Interface non rafraîchie après une mise à jour : le navigateur, et le WebView de l'application
+  Android, pouvaient garder l'ancienne feuille de style, dont l'adresse ne changeait pas d'une
+  version à l'autre, et afficher les nouveaux éléments avec l'apparence par défaut du navigateur
+  jusqu'à un rechargement sans cache. L'adresse de la feuille de style porte maintenant une
+  empreinte de son contenu (`css/app.css?v=…`) : elle change à chaque mise à jour qui touche le
+  fichier. De même pour l'icône, l'icône d'écran d'accueil et le manifeste de l'application web.
 - Album reçu sans pistes : Qobuz renvoie parfois un album dont la liste de pistes est vide, puis la
   liste complète quelques minutes plus tard. Le téléchargement créait alors le dossier, enregistrait
   la pochette et finissait « Terminé » sans une ligne au journal. Il s'arrête désormais avant
