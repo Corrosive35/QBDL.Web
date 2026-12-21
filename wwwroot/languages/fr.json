@@ -194,7 +194,7 @@
   "queue.added.other": "{0} éléments ajoutés à la file",
   "queue.alreadyQueued": "Déjà dans la file",
   "queue.requeued": "Remis dans la file",
-  "queue.selectionUpdated": "Sélection mise à jour dans la file",
+  "queue.selectionUpdated": "Pistes ajoutées à la sélection dans la file",
   "queue.tracksOf.one": "{0} piste sur {1}",
   "queue.tracksOf.other": "{0} pistes sur {1}",
   "queue.invalidUrl": "URL Qobuz invalide",

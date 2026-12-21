@@ -69,6 +69,15 @@
     --t2-survol: rgba(255, 255, 255, .06);     /* survol d'une ligne, ligne dépliée */
     --t2-console: rgba(8, 9, 14, .55);         /* journal, sous le texte à chasse fixe */
     --t2-piste: rgba(255, 255, 255, .24);      /* fond d'une barre de progression */
+    /* États de la file : la couleur double la forme des pastilles (plein, pointillé, verre, contour,
+       barré), sans la remplacer, pour qui ne distingue pas les teintes. Teintes claires : leur texte
+       garde un contraste AA (au moins 5:1) jusque sur le fond le plus clair que donne le mur de
+       pochettes, environ #393A3E verre compris. L'orange est un fond, sous --t2-action-texte (9,7:1). */
+    --t2-etat-cours: #FF9F43;                  /* en cours : orange, fond plein */
+    --t2-etat-attente: #8FD0FF;                /* en attente : bleu clair */
+    --t2-etat-termine: #6EE7A0;                /* terminé : vert */
+    --t2-etat-echec: #FF8A80;                  /* échec : rouge clair, texte et contour */
+    --t2-etat-annule: #A9ADB8;                 /* annulé : gris, barré */
 
     /* Anciennes variables, remappées sur les jetons T2 ; quelques règles s'en servent encore. */
     --bg-primary: var(--t2-nuit);
@@ -1355,7 +1364,8 @@ select {
 
 .btn .nav-icon { width: 18px; height: 18px; }
 
-/* Badges d'état : la forme porte le sens, pas la couleur. */
+/* Badges d'état : la forme porte le sens. Dans la file, la couleur le double (--t2-etat-*) ;
+   ailleurs (rôle d'administrateur sur l'écran de connexion Qobuz), .bdg.run reste blanc. */
 .bdg {
     display: inline-flex;
     align-items: center;
@@ -1376,6 +1386,11 @@ select {
 .bdg.ko { box-shadow: inset 0 0 0 1.5px var(--t2-texte); }
 .bdg.ann { color: var(--t2-texte-2); text-decoration: line-through; text-decoration-thickness: 1px; }
 .bdg.ann i { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+.qrow .bdg.run { background: var(--t2-etat-cours); }
+.qrow .bdg.pen { color: var(--t2-etat-attente); }
+.qrow .bdg.ok { color: var(--t2-etat-termine); }
+.qrow .bdg.ko { color: var(--t2-etat-echec); box-shadow: inset 0 0 0 1.5px currentColor; }
+.qrow .bdg.ann { color: var(--t2-etat-annule); }
 
 /* En-tête de section : titre, compteur, liens d'action à droite. Le titre réserve la hauteur d'un
    lien d'action (44px) : l'en-tête ne bouge pas quand les liens apparaissent. */
@@ -1597,8 +1612,10 @@ select {
 }
 
 .qrow:last-child { border-bottom: none; }
-.qrow.done,
-.qrow.cancelled { opacity: .7; }
+/* Lignes terminées ou annulées en retrait, sauf leur pastille : estompée, sa couleur passerait
+   sous le contraste AA sur le fond le plus clair. */
+.qrow:is(.done, .cancelled) > :not(.qrow-text),
+.qrow:is(.done, .cancelled) .qrow-text > :not(.bdg) { opacity: .7; }
 
 .qrow-thumb {
     display: block;

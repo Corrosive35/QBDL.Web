@@ -33,10 +33,16 @@ public class QueueItem
     public string? SubLabel { get; set; }
     public string? Thumbnail { get; set; }
 
-    /// <summary>Album seulement : identifiants des pistes cochées dans la Recherche, null pour l'album
-    /// entier. Jamais modifiée en place : remplacée d'un bloc, sous le verrou du service, et
-    /// seulement tant que l'élément n'a pas démarré.</summary>
+    /// <summary>Album seulement : pistes demandées depuis la Recherche, cumulées d'une demande à
+    /// l'autre (celles qu'affiche « 3 pistes sur 12 »), null pour l'album entier. Jamais modifiée en
+    /// place : remplacée d'un bloc, sous le verrou du service, et jamais pendant un passage.</summary>
     public IReadOnlyList<int>? TrackIds { get; set; }
+
+    /// <summary>Album seulement : pistes à prendre au prochain passage, null pour toute la sélection
+    /// (<see cref="TrackIds"/>). Renseignée quand un album déjà traité est redemandé avec d'autres
+    /// pistes : seules celles-ci partent, les autres l'ont déjà été. Remise à null à la fin du
+    /// passage et par « Relancer ». Mêmes règles de modification que TrackIds.</summary>
+    public IReadOnlyList<int>? PendingTrackIds { get; set; }
 
     /// <summary>Nombre de pistes de l'album au moment de la sélection, pour « 3 pistes sur 12 ».
     /// 0 pour l'album entier.</summary>
@@ -503,19 +509,34 @@ public class DownloadService
             var existing = _queue.FirstOrDefault(i => i.OwnerId == ownerId
                 && string.Equals(i.Url, canonical, StringComparison.OrdinalIgnoreCase));
 
-            if (existing is { Status: QueueItemStatus.Pending } && existing.Kind == "album"
-                && !SameSelection(existing.TrackIds, selection))
+            if (existing is { Status: QueueItemStatus.Pending } && existing.Kind == "album")
             {
-                // Album en attente redemandé avec d'autres pistes : la dernière demande remplace la
-                // sélection, sans doublon (l'unicité par URL tient) et sans changer de place. Une
-                // fois démarré, l'élément ne change plus : la branche suivante refuse.
-                existing.TrackIds = selection;
-                existing.TrackTotal = selectionTotal;
-                if (!string.IsNullOrWhiteSpace(label)) existing.Label = label!;
-                if (!string.IsNullOrWhiteSpace(subLabel)) existing.SubLabel = subLabel;
-                if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
-                MarkQueueDirtyLocked(ownerId);
-                result = EnqueueResult.Updated;
+                // Album en attente redemandé : les pistes demandées s'ajoutent à sa sélection, sans
+                // doublon (l'unicité par URL tient) et sans changer de place ; au passage qu'il
+                // attend aussi. Rien de nouveau (pistes déjà comprises) : « Déjà dans la file ».
+                // Une fois démarré, l'élément ne change plus : la branche suivante refuse.
+                var total = trackTotal > 0 ? trackTotal : existing.TrackTotal;
+                var merged = UnionSelection(existing.TrackIds, selection, total);
+                var pending = existing.PendingTrackIds == null
+                    ? null
+                    : UnionSelection(existing.PendingTrackIds, selection, total);
+                if (pending != null && SameSelection(pending, merged)) pending = null;
+
+                if (SameSelection(existing.TrackIds, merged) && SameSelection(existing.PendingTrackIds, pending))
+                {
+                    result = EnqueueResult.AlreadyQueued;
+                }
+                else
+                {
+                    existing.TrackIds = merged;
+                    existing.TrackTotal = merged == null ? 0 : total;
+                    existing.PendingTrackIds = pending;
+                    if (!string.IsNullOrWhiteSpace(label)) existing.Label = label!;
+                    if (!string.IsNullOrWhiteSpace(subLabel)) existing.SubLabel = subLabel;
+                    if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
+                    MarkQueueDirtyLocked(ownerId);
+                    result = EnqueueResult.Updated;
+                }
             }
             else if (existing is { IsFinished: false })
             {
@@ -530,8 +551,16 @@ public class DownloadService
                 existing.StartedAt = null;
                 existing.FinishedAt = null;
                 existing.EnqueuedAt = DateTime.UtcNow;
-                existing.TrackIds = selection;
-                existing.TrackTotal = selectionTotal;
+                if (existing.Kind == "album")
+                {
+                    // La sélection affichée cumule toutes les demandes ; ce passage-ci ne prend que
+                    // les pistes demandées maintenant, dans le même dossier que les précédentes.
+                    var total = trackTotal > 0 ? trackTotal : existing.TrackTotal;
+                    var merged = UnionSelection(existing.TrackIds, selection, total);
+                    existing.TrackIds = merged;
+                    existing.TrackTotal = merged == null ? 0 : total;
+                    existing.PendingTrackIds = selection == null || SameSelection(selection, merged) ? null : selection;
+                }
                 if (!string.IsNullOrWhiteSpace(label)) existing.Label = label!;
                 if (!string.IsNullOrWhiteSpace(subLabel)) existing.SubLabel = subLabel;
                 if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
@@ -581,6 +610,16 @@ public class DownloadService
         var distinct = trackIds.Distinct().ToList();
         if (trackTotal > 0 && distinct.Count >= trackTotal) return null;
         return distinct;
+    }
+
+    /// <summary>Union de deux sélections ; null (album entier) l'emporte, et une union qui couvre toutes
+    /// les pistes (<paramref name="trackTotal"/>) redevient l'album entier, comme dans
+    /// <see cref="NormalizeSelection"/>.</summary>
+    private static IReadOnlyList<int>? UnionSelection(IReadOnlyList<int>? a, IReadOnlyList<int>? b, int trackTotal)
+    {
+        if (a == null || b == null) return null;
+        var union = a.Concat(b).Distinct().ToList();
+        return trackTotal > 0 && union.Count >= trackTotal ? null : union;
     }
 
     private static bool SameSelection(IReadOnlyList<int>? a, IReadOnlyList<int>? b) =>
@@ -699,6 +738,8 @@ public class DownloadService
             {
                 item.Status = QueueItemStatus.Pending;
                 item.Error = null;
+                // Toute la sélection cumulée, pas seulement les pistes du dernier passage.
+                item.PendingTrackIds = null;
                 item.StartedAt = null;
                 item.FinishedAt = null;
                 item.EnqueuedAt = DateTime.UtcNow;
@@ -836,6 +877,9 @@ public class DownloadService
             if (item.IsFinished)
             {
                 item.FinishedAt = DateTime.UtcNow;
+                // Fin du passage : le suivant reprendra toute la sélection, sauf nouvelle demande.
+                // Gardé à l'arrêt de l'application (retour en attente) : la reprise refait le même.
+                item.PendingTrackIds = null;
                 TrimFinishedLocked(item.OwnerId);
             }
             if (orphan) _queue.Remove(item);
@@ -1099,7 +1143,8 @@ public class DownloadService
             {
                 case "album":
                     // Lu après le passage en cours : Enqueue ne touche plus la sélection à partir de là.
-                    await DownloadAlbumAsync(run, item.RefId, item.TrackIds);
+                    // Pistes de ce passage, à défaut toute la sélection cumulée.
+                    await DownloadAlbumAsync(run, item.RefId, item.PendingTrackIds ?? item.TrackIds);
                     break;
                 case "track":
                     await DownloadSingleTrackAsync(run, item.RefId);

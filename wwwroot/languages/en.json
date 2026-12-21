@@ -194,7 +194,7 @@
   "queue.added.other": "{0} items added to the queue",
   "queue.alreadyQueued": "Already in the queue",
   "queue.requeued": "Back in the queue",
-  "queue.selectionUpdated": "Selection updated in the queue",
+  "queue.selectionUpdated": "Tracks added to the selection in the queue",
   "queue.tracksOf.one": "{0} track of {1}",
   "queue.tracksOf.other": "{0} tracks of {1}",
   "queue.invalidUrl": "Invalid Qobuz URL",

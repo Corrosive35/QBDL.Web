@@ -17,9 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The selection keeps the album's behavior: same folders, templates, cover, tags and goodies
     (booklets), and each file keeps its real track number (tracks 3 and 7 give 03 and 07).
   - The queue shows "3 tracks of 12" under the title of a partial album.
-  - Same album already in the queue: while pending, the new request replaces its selection,
-    without a duplicate; while running, it is refused ("Already in the queue"); once finished, it
-    goes back to pending with the new selection.
+  - Same album already in the queue: the new request adds its tracks to the selection, without a
+    duplicate, and the queue shows the combined selection. While pending, the album keeps its place
+    and takes the added tracks too; while running, the request is refused ("Already in the
+    queue"); once finished (done, failed or cancelled), it goes back to pending and downloads only
+    the newly requested tracks, into the same folder. "Retry" takes the whole combined selection.
 - **Download log kept across restarts**: each account finds its log again after a container
   restart or an image update, with the same lines in the same order. It is saved in
   `/config/logs/<account id>.jsonl`, one file per account, named after the account's internal
@@ -49,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Search.
 
 ### Changed
+- **Colored status badges in the queue**: running in orange, pending in light blue, done in green,
+  failed in red, cancelled in gray and struck through. The shapes do not change (solid, dotted
+  dot, glass, outline, struck through), so the status still reads without colors. The tints keep
+  AA contrast on the cover-wall background; done and cancelled rows stay dimmed, but no longer
+  their badge.
 - **Collapsible download log**: on the Download page, the log is now a panel folded by default
   each time the page opens. Its header (title, line count, arrow) unfolds or folds it with a click
   or a tap; "Clear log" stays available while folded. Once unfolded, it scrolls to the last line as

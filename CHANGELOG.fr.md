@@ -20,9 +20,11 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
     bonus (livrets), et chaque fichier garde son vrai numéro de piste (les pistes 3 et 7 donnent 03
     et 07).
   - La file affiche « 3 pistes sur 12 » sous le titre d'un album partiel.
-  - Même album déjà dans la file : en attente, la nouvelle demande remplace sa sélection, sans
-    doublon ; en cours, elle est refusée (« Déjà dans la file ») ; terminé, il est remis en attente
-    avec la nouvelle sélection.
+  - Même album déjà dans la file : la nouvelle demande ajoute ses pistes à la sélection, sans
+    doublon, et la file affiche la sélection cumulée. En attente, l'album garde sa place et prendra
+    aussi les pistes ajoutées ; en cours, la demande est refusée (« Déjà dans la file ») ; terminé
+    (ou en échec, ou annulé), il est remis en attente et ne télécharge que les pistes nouvellement
+    demandées, dans le même dossier. « Relancer » reprend toute la sélection cumulée.
 - **Journal de téléchargement conservé d'un redémarrage à l'autre** : chaque compte retrouve son
   journal après un redémarrage du conteneur ou une mise à jour de l'image, mêmes lignes dans le même
   ordre. Il est enregistré dans `/config/logs/<identifiant du compte>.jsonl`, un fichier par compte,
@@ -53,6 +55,11 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   pour les marques « Déjà téléchargé » et le grisage des boutons de la Recherche.
 
 ### Changed
+- **Pastilles d'état colorées dans la file** : en cours en orange, en attente en bleu clair, terminé
+  en vert, échec en rouge, annulé en gris et barré. Les formes ne changent pas (plein, point
+  pointillé, verre, contour, barré) : l'état se lit toujours sans les couleurs. Les teintes gardent
+  un contraste AA sur le fond de pochettes ; les lignes terminées ou annulées restent estompées,
+  mais plus leur pastille.
 - **Journal de téléchargement repliable** : sur la page Téléchargement, le journal devient un
   panneau replié par défaut à chaque ouverture de la page. Son en-tête (titre, nombre de lignes,
   flèche) le déplie ou le replie d'un clic ou d'un tap ; « Effacer le journal » reste accessible

@@ -20,6 +20,8 @@ public sealed class QueueFileEntry
     public string? Thumbnail { get; set; }
     public List<int>? TrackIds { get; set; }
     public int TrackTotal { get; set; }
+    /// <summary>Ajoutée après la première version du format : absente des fichiers plus anciens.</summary>
+    public List<int>? PendingTrackIds { get; set; }
     public string Status { get; set; } = "";
     public string? Error { get; set; }
     public DateTime EnqueuedAt { get; set; }
@@ -39,6 +41,7 @@ public sealed class QueueFileEntry
         Thumbnail = item.Thumbnail,
         TrackIds = item.TrackIds?.ToList(),
         TrackTotal = item.TrackTotal,
+        PendingTrackIds = item.PendingTrackIds?.ToList(),
         Status = item.Status.ToString(),
         Error = item.Error,
         EnqueuedAt = item.EnqueuedAt,
@@ -59,6 +62,7 @@ public sealed class QueueFileEntry
 
         // Une sélection n'a de sens que pour un album, et jamais vide (Enqueue la refuse).
         var selection = Kind == "album" && TrackIds is { Count: > 0 } ? TrackIds.Distinct().ToList() : null;
+        var pending = Kind == "album" && PendingTrackIds is { Count: > 0 } ? PendingTrackIds.Distinct().ToList() : null;
 
         return new QueueItem
         {
@@ -72,6 +76,7 @@ public sealed class QueueFileEntry
             Thumbnail = Thumbnail,
             TrackIds = selection,
             TrackTotal = selection == null ? 0 : TrackTotal,
+            PendingTrackIds = pending,
             Status = status,
             Error = Error,
             EnqueuedAt = EnqueuedAt == default ? DateTime.UtcNow : EnqueuedAt,

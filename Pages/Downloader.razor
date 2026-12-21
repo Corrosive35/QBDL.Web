@@ -186,13 +186,15 @@
                                     <text>&middot; @it.SubLabel</text>
                                 }
                             </div>
-                            @* Album dont seules certaines pistes ont été cochées dans la Recherche. *@
+                            @* Album dont seules certaines pistes ont été demandées depuis la Recherche,
+                               toutes demandes cumulées. *@
                             @if (it.TrackIds is { } picked && it.TrackTotal > 0)
                             {
                                 <div class="rm">@Loc.P("queue.tracksOf", picked.Count, it.TrackTotal)</div>
                             }
-                            @* La forme du badge porte l'état : plein (en cours), pointillé (en attente),
-                               verre (terminé), contour (échec), barré (annulé). *@
+                            @* La forme et la couleur du badge portent l'état : plein orange (en cours),
+                               pointillé bleu clair (en attente), verre vert (terminé), contour rouge
+                               (échec), gris barré (annulé). La forme suffit sans les couleurs. *@
                             <span class="bdg @BadgeClass(it.Status)"><i></i>@(Loc[$"queue.status.{StatusKey(it.Status)}"])</span>
                             @if (it.Status == QueueItemStatus.Failed && !string.IsNullOrEmpty(it.Error))
                             {
