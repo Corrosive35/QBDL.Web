@@ -8,17 +8,21 @@
 @inject AmbianceService Ambiance
 @inherits LocalizedComponentBase
 
-@* Instantanés pris une fois par rendu : le worker mute les collections sur un autre thread, les
-   énumérer lèverait « Collection was modified ». Filtrés sur l'utilisateur connecté. *@
+@* Instantanés : le worker mute les collections sur un autre thread, les énumérer lèverait
+   « Collection was modified ». Filtrés sur l'utilisateur connecté. La file (_view) n'est relue
+   que lorsqu'elle change, pas à chaque progression : seuls ses éléments affichés sont rendus. *@
 @{
-    var queue = Download.QueueSnapshot(_me);
-    var log = Download.LogSnapshot(_me);
+    var view = _view ??= Download.QueueViewFor(_me, _finishedShown);
+    // Journal replié : ni copie de ses lignes ni rendu, le compteur suffit.
+    var log = _logOpen ? Download.LogSnapshot(_me) : Array.Empty<string>();
+    var logCount = _logOpen ? log.Count : Download.LogCount(_me);
     var progress = Download.ProgressFor(_me);
-    var running = queue.FirstOrDefault(i => i.Status == QueueItemStatus.Running);
-    var firstPending = queue.FirstOrDefault(i => i.Status == QueueItemStatus.Pending);
-    var lastPending = queue.LastOrDefault(i => i.Status == QueueItemStatus.Pending);
-    var pendingCount = queue.Count(i => i.Status == QueueItemStatus.Pending);
-    var finishedCount = queue.Count(i => i.IsFinished);
+    var running = view.Active.FirstOrDefault(i => i.Status == QueueItemStatus.Running);
+    var firstPending = view.Active.FirstOrDefault(i => i.Status == QueueItemStatus.Pending);
+    var lastPending = view.Active.LastOrDefault(i => i.Status == QueueItemStatus.Pending);
+    var pendingCount = view.Active.Count(i => i.Status == QueueItemStatus.Pending);
+    var finishedCount = view.FinishedTotal;
+    var hiddenCount = view.FinishedTotal - view.Finished.Count;
 }
 
 <h3 style="margin-bottom:16px;">@Loc["download.title"]</h3>
@@ -135,9 +139,9 @@
     <section class="dl-queue" aria-labelledby="queue-title">
         <div class="section-head">
             <h4 id="queue-title" class="section-title">@Loc["queue.title"]</h4>
-            @if (queue.Count > 0)
+            @if (view.Total > 0)
             {
-                <span class="section-count">@Loc.P("queue.count", queue.Count)</span>
+                <span class="section-count">@Loc.P("queue.count", view.Total)</span>
             }
             <span class="section-tools">
                 @if (finishedCount > 0)
@@ -151,7 +155,7 @@
             </span>
         </div>
 
-        @if (queue.Count == 0)
+        @if (view.Total == 0)
         {
             <p class="queue-empty">@Loc["queue.empty"]</p>
         }
@@ -159,8 +163,9 @@
         {
             <div class="queue-list">
                 @* @key est indispensable : sans lui, réordonner fait réutiliser les nœuds en place par
-                   Blazor et les états disabled des flèches se désynchronisent de la ligne affichée. *@
-                @foreach (var it in queue)
+                   Blazor et les états disabled des flèches se désynchronisent de la ligne affichée.
+                   En cours et en attente d'abord, tous ; puis les terminés, les plus récents d'abord. *@
+                @foreach (var it in view.Active.Concat(view.Finished))
                 {
                     <div class="qrow @RowClass(it)" @key="it.Id">
                         @if (!string.IsNullOrEmpty(it.Thumbnail))
@@ -181,8 +186,15 @@
                                     <text>&middot; @it.SubLabel</text>
                                 }
                             </div>
-                            @* La forme du badge porte l'état : plein (en cours), pointillé (en attente),
-                               verre (terminé), contour (échec), barré (annulé). *@
+                            @* Album dont seules certaines pistes ont été demandées depuis la Recherche,
+                               toutes demandes cumulées. *@
+                            @if (it.TrackIds is { } picked && it.TrackTotal > 0)
+                            {
+                                <div class="rm">@Loc.P("queue.tracksOf", picked.Count, it.TrackTotal)</div>
+                            }
+                            @* La forme et la couleur du badge portent l'état : plein orange (en cours),
+                               pointillé bleu clair (en attente), verre vert (terminé), contour rouge
+                               (échec), gris barré (annulé). La forme suffit sans les couleurs. *@
                             <span class="bdg @BadgeClass(it.Status)"><i></i>@(Loc[$"queue.status.{StatusKey(it.Status)}"])</span>
                             @if (it.Status == QueueItemStatus.Failed && !string.IsNullOrEmpty(it.Error))
                             {
@@ -213,27 +225,49 @@
                     </div>
                 }
             </div>
+            @if (hiddenCount > 0)
+            {
+                <button type="button" class="lnk queue-more" @onclick="ShowMoreFinished">@Loc.P("queue.showMore", hiddenCount)</button>
+            }
         }
     </section>
 
+    @* Journal repliable, replié à chaque ouverture de la page. Tout l'en-tête (chevron, titre,
+       compteur) est le bouton ; « Effacer le journal » reste à côté, replié ou non. Replié, ses
+       lignes ne sont ni copiées ni rendues, et il ne défile pas. *@
     <section class="dl-log" aria-labelledby="log-title">
         <div class="section-head">
-            <h4 id="log-title" class="section-title">@Loc["download.log"]</h4>
-            @if (log.Count > 0)
+            <h4 class="section-title">
+                <button type="button" class="log-toggle" aria-expanded="@(_logOpen ? "true" : "false")"
+                        aria-controls="log-panel" @onclick="ToggleLog">
+                    <NavIcon Name="chevron" />
+                    <span id="log-title">@Loc["download.log"]</span>
+                    @if (logCount > 0)
+                    {
+                        <span class="section-count">@Loc.P("download.logLines", logCount)</span>
+                    }
+                </button>
+            </h4>
+            @if (logCount > 0)
             {
                 <span class="section-tools">
                     <button type="button" class="lnk" @onclick="() => Download.ClearLog(_me)">@Loc["queue.clearLog"]</button>
                 </span>
             }
         </div>
-        <div class="log-output" @ref="_logRef" role="log" aria-live="off">
-            @foreach (var line in log)
+        <div id="log-panel" hidden="@(!_logOpen)">
+            @if (_logOpen)
             {
-                <div>@line</div>
-            }
-            @if (log.Count == 0)
-            {
-                <div class="log-empty">@Loc["download.logEmpty"]</div>
+                <div class="log-output" @ref="_logRef" role="log" aria-live="off">
+                    @foreach (var line in log)
+                    {
+                        <div>@line</div>
+                    }
+                    @if (log.Count == 0)
+                    {
+                        <div class="log-empty">@Loc["download.logEmpty"]</div>
+                    }
+                </div>
             }
         </div>
     </section>
@@ -245,6 +279,16 @@
     private bool _showBatch;
     private ElementReference _logRef;
     private int _lastLogCount = -1;
+    private bool _logOpen;
+
+    // Terminés affichés : les 100 plus récents, puis 100 de plus à chaque « Afficher plus ». Tous
+    // restent gardés (DownloadService.QueueMaxFinished) et comptent pour la Recherche.
+    private const int FinishedPageSize = 100;
+    private int _finishedShown = FinishedPageSize;
+
+    // Vue de la file, relue seulement quand la file change (OnQueueChanged) ou que l'on en affiche
+    // plus : les rendus dus à la progression en direct la réutilisent telle quelle.
+    private QueueView? _view;
 
     // Capturé une fois : les événements de la file arrivent depuis les workers, hors du circuit, et
     // n'ont qu'à comparer un identifiant.
@@ -256,8 +300,25 @@
         _me = Guard.UserId;
         if (!Api.IsLoggedIn) { Nav.NavigateTo("/login"); return; }
         Download.OnProgressChanged += OnProgress;
-        Download.OnQueueChanged += OnProgress;
+        Download.OnQueueChanged += OnQueueChanged;
         UpdateAmbiance();
+    }
+
+    private void OnQueueChanged(string? ownerId)
+    {
+        if (ownerId != null && ownerId != _me) return;
+        InvokeAsync(() =>
+        {
+            _view = null;
+            UpdateAmbiance();
+            StateHasChanged();
+        });
+    }
+
+    private void ShowMoreFinished()
+    {
+        _finishedShown += FinishedPageSize;
+        _view = null;
     }
 
     // Les autres utilisateurs téléchargent en même temps : ne se redessiner que pour sa propre file.
@@ -277,7 +338,8 @@
     private void UpdateAmbiance()
     {
         var current = Download.ProgressFor(_me).CurrentAlbum?.Image?.Thumbnail;
-        var covers = Download.QueueSnapshot(_me).Select(i => i.Thumbnail).Prepend(current);
+        var view = _view ??= Download.QueueViewFor(_me, _finishedShown);
+        var covers = view.Active.Concat(view.Finished).Select(i => i.Thumbnail).Prepend(current);
         Ambiance.SetCovers(this, covers);
     }
 
@@ -296,8 +358,17 @@
         _ => "ann"
     };
 
+    // À l'ouverture, le prochain rendu défile jusqu'à la dernière ligne.
+    private void ToggleLog()
+    {
+        _logOpen = !_logOpen;
+        _lastLogCount = -1;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Replié : aucun appel d'interop, l'élément du journal n'existe pas.
+        if (!_logOpen) return;
         var count = Download.LogCount(_me);
         if (count == _lastLogCount) return;
         _lastLogCount = count;
@@ -363,7 +434,7 @@
     {
         base.Dispose();
         Download.OnProgressChanged -= OnProgress;
-        Download.OnQueueChanged -= OnProgress;
+        Download.OnQueueChanged -= OnQueueChanged;
         Ambiance.Clear(this);
     }
 }

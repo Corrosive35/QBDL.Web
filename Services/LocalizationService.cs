@@ -51,6 +51,11 @@ public class LocalizationService
     /// </summary>
     public string P(string key, int count) => Plural(Current, CultureInfo.CurrentCulture, key, count);
 
+    /// <summary>Pluriel avec d'autres valeurs : le nombre qui décide de la forme en {0}, les suivantes
+    /// en {1}, {2}... (« 3 pistes sur 12 »).</summary>
+    public string P(string key, int count, params object?[] more) =>
+        Plural(Current, CultureInfo.CurrentCulture, key, count, more);
+
     /// <summary>Traducteur lié à une langue, indépendant de la culture du thread : le worker écrit
     /// ainsi le journal de chaque utilisateur dans la langue de celui-ci.</summary>
     public Translator In(string? lang)
@@ -126,10 +131,11 @@ public class LocalizationService
         }
     }
 
-    private string Plural(string lang, IFormatProvider culture, string key, int count)
+    private string Plural(string lang, IFormatProvider culture, string key, int count, object?[]? more = null)
     {
         var singular = lang == French ? count <= 1 : count == 1;
-        return Format(lang, culture, $"{key}.{(singular ? "one" : "other")}", new object?[] { count });
+        var args = more is { Length: > 0 } ? new object?[] { count }.Concat(more).ToArray() : new object?[] { count };
+        return Format(lang, culture, $"{key}.{(singular ? "one" : "other")}", args);
     }
 
     private string Lookup(string lang, string key)
@@ -214,5 +220,8 @@ public class LocalizationService
         public string T(string key, params object?[] args) => _owner.Format(Language, _culture, key, args);
 
         public string P(string key, int count) => _owner.Plural(Language, _culture, key, count);
+
+        public string P(string key, int count, params object?[] more) =>
+            _owner.Plural(Language, _culture, key, count, more);
     }
 }

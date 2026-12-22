@@ -25,7 +25,8 @@ A self-hosted web application for downloading high-quality music from Qobuz. Bui
 - **Parallel downloads** — Every user downloads at the same time, without waiting for the others
 - **Bilingual UI** — French and English, chosen per user, browser language used until a choice is made
 - **Search** — Search Qobuz by albums, tracks, or artists directly from the UI, with sorting by
-  title, artist, release date, quality or track count
+  title, artist, release date, quality or track count; an album's track list opens from its card,
+  to download only the tracks you check
 - **Batch downloads** — Paste multiple URLs and download them all at once
 - **4 quality levels** — MP3 320, FLAC 16-bit, FLAC 24-bit (up to 96kHz), FLAC 24-bit (up to 192kHz)
 - **Full metadata tagging** — ID3v2.4 (MP3) and Vorbis Comments (FLAC) with 25+ configurable tags
@@ -100,7 +101,7 @@ Open your browser at **http://localhost:8080**
 | Path | Description |
 |------|-------------|
 | `/downloads` | Where downloaded music files are saved |
-| `/config` | Persistent configuration: `settings.json` (shared Qobuz account) and `users.json` (accounts and their settings) |
+| `/config` | Persistent configuration: `settings.json` (shared Qobuz account), `users.json` (accounts and their settings), `logs/` (each account's download log) and `queue/` (each account's download queue) |
 
 ### File permissions
 

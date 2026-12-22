@@ -69,6 +69,15 @@
     --t2-survol: rgba(255, 255, 255, .06);     /* survol d'une ligne, ligne dépliée */
     --t2-console: rgba(8, 9, 14, .55);         /* journal, sous le texte à chasse fixe */
     --t2-piste: rgba(255, 255, 255, .24);      /* fond d'une barre de progression */
+    /* États de la file : la couleur double la forme des pastilles (plein, pointillé, verre, contour,
+       barré), sans la remplacer, pour qui ne distingue pas les teintes. Teintes claires : leur texte
+       garde un contraste AA (au moins 5:1) jusque sur le fond le plus clair que donne le mur de
+       pochettes, environ #393A3E verre compris. L'orange est un fond, sous --t2-action-texte (9,7:1). */
+    --t2-etat-cours: #FF9F43;                  /* en cours : orange, fond plein */
+    --t2-etat-attente: #8FD0FF;                /* en attente : bleu clair */
+    --t2-etat-termine: #6EE7A0;                /* terminé : vert */
+    --t2-etat-echec: #FF8A80;                  /* échec : rouge clair, texte et contour */
+    --t2-etat-annule: #A9ADB8;                 /* annulé : gris, barré */
 
     /* Anciennes variables, remappées sur les jetons T2 ; quelques règles s'en servent encore. */
     --bg-primary: var(--t2-nuit);
@@ -1258,6 +1267,83 @@ select {
 
 .lnk:hover { text-decoration-color: var(--t2-texte); }
 
+/* Pistes d'un album (Recherche). Le panneau occupe toute la largeur de la grille ; « dense » laisse
+   les cartes suivantes finir la rangée de la carte ouverte, et le panneau se place juste dessous.
+   Sans panneau ouvert, la grille n'a pas de trou : l'ordre des cartes ne change pas. */
+.alb-grid { grid-auto-flow: row dense; }
+
+.alb-pistes {
+    align-self: flex-start;
+    min-height: 36px;
+    margin-top: 4px;
+    font-size: var(--t2-taille-2);
+}
+.alb-pistes .nav-icon { width: 16px; height: 16px; transition: transform .2s; }
+.alb-pistes[aria-expanded="true"] .nav-icon { transform: rotate(90deg); }
+.alb.is-open .alb-cov { box-shadow: 0 22px 40px -18px rgba(0, 0, 0, .8), 0 0 0 2px var(--t2-texte); }
+
+.alb-tracks {
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: 14px 18px 16px;
+    border-radius: var(--t2-rayon-carte);
+    background: var(--t2-verre);
+    box-shadow: var(--t2-reflet);
+    animation: slideDown .2s ease-out;
+}
+
+.alb-tracks-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.alb-tracks-title {
+    min-width: 0;
+    font: 600 var(--t2-taille-titre)/1.25 var(--t2-texte-police);
+    overflow-wrap: anywhere;
+}
+
+.alb-tracks .results-head { margin-top: 6px; }
+.alb-tracks-list { display: flex; flex-direction: column; }
+
+.alb-tracks-disc {
+    margin: 14px 0 2px;
+    font: 600 var(--t2-taille-cap)/1.3 var(--t2-texte-police);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--t2-texte-2);
+}
+
+/* Case | numéro | titre | durée et qualité. Toute la ligne est cliquable (label). */
+.alb-track { gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--t2-filet); }
+.alb-tracks-list .alb-track:last-child { border-bottom: none; }
+.alb-track-num { flex: none; min-width: 2ch; color: var(--t2-texte-2); font-variant-numeric: tabular-nums; }
+.alb-track-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* « Déjà téléchargé », sous le titre : discrète, comme sur les cartes d'album (.r-etat). */
+.alb-track-etat { display: block; font-size: var(--t2-taille-2); }
+.alb-track-meta {
+    flex: none;
+    display: flex;
+    gap: 10px;
+    font-size: var(--t2-taille-2);
+    color: var(--t2-texte-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.alb-tracks-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
+.alb-tracks-foot .nav-icon { width: 16px; height: 16px; }
+
+/* Téléphone (WebView de l'application comprise) : durée et qualité l'une sous l'autre, à droite,
+   pour laisser au titre la place de s'afficher sur deux lignes plutôt que d'être tronqué. */
+@media (max-width: 480px) {
+    .alb-tracks { padding: 12px 12px 14px; border-radius: var(--t2-rayon-pochette); }
+    .alb-track { gap: 10px; }
+    .alb-track-meta { flex-direction: column; align-items: flex-end; gap: 0; }
+    .alb-tracks-foot .btn { flex: 1; justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .alb-tracks { animation: none; }
+    .alb-pistes .nav-icon { transition: none; }
+    .log-toggle .nav-icon { transition: none; }
+}
+
 /* Bouton rond à icône seule : son nom accessible est porté par aria-label. */
 .ic {
     width: var(--t2-cible);
@@ -1280,7 +1366,8 @@ select {
 
 .btn .nav-icon { width: 18px; height: 18px; }
 
-/* Badges d'état : la forme porte le sens, pas la couleur. */
+/* Badges d'état : la forme porte le sens. Dans la file, la couleur le double (--t2-etat-*) ;
+   ailleurs (rôle d'administrateur sur l'écran de connexion Qobuz), .bdg.run reste blanc. */
 .bdg {
     display: inline-flex;
     align-items: center;
@@ -1301,6 +1388,11 @@ select {
 .bdg.ko { box-shadow: inset 0 0 0 1.5px var(--t2-texte); }
 .bdg.ann { color: var(--t2-texte-2); text-decoration: line-through; text-decoration-thickness: 1px; }
 .bdg.ann i { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+.qrow .bdg.run { background: var(--t2-etat-cours); }
+.qrow .bdg.pen { color: var(--t2-etat-attente); }
+.qrow .bdg.ok { color: var(--t2-etat-termine); }
+.qrow .bdg.ko { color: var(--t2-etat-echec); box-shadow: inset 0 0 0 1.5px currentColor; }
+.qrow .bdg.ann { color: var(--t2-etat-annule); }
 
 /* En-tête de section : titre, compteur, liens d'action à droite. Le titre réserve la hauteur d'un
    lien d'action (44px) : l'en-tête ne bouge pas quand les liens apparaissent. */
@@ -1509,6 +1601,7 @@ select {
 
 .queue-list { display: flex; flex-direction: column; }
 .queue-empty { padding: 14px 2px; font-size: 14px; color: var(--t2-texte-2); }
+.queue-more { align-self: center; margin: 12px auto 2px; display: block; }
 
 .qrow {
     display: grid;
@@ -1521,8 +1614,10 @@ select {
 }
 
 .qrow:last-child { border-bottom: none; }
-.qrow.done,
-.qrow.cancelled { opacity: .7; }
+/* Lignes terminées ou annulées en retrait, sauf leur pastille : estompée, sa couleur passerait
+   sous le contraste AA sur le fond le plus clair. */
+.qrow:is(.done, .cancelled) > :not(.qrow-text),
+.qrow:is(.done, .cancelled) .qrow-text > :not(.bdg) { opacity: .7; }
 
 .qrow-thumb {
     display: block;
@@ -1555,6 +1650,30 @@ select {
 .qrow-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 
 .dl-log .log-output { margin-top: 10px; max-height: 420px; }
+
+/* Journal repliable : le bouton couvre le titre, le compteur et le chevron, qui tourne comme celui
+   des « Pistes » de la Recherche. Le compteur garde son style, pas celui du titre. */
+.dl-log .section-title { flex: 1 1 auto; min-width: 0; }
+.log-toggle {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    width: 100%;
+    min-height: var(--t2-cible);
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.log-toggle .nav-icon { width: 20px; height: 20px; flex-shrink: 0; color: var(--t2-texte-2); transition: transform .2s; }
+.log-toggle[aria-expanded="true"] .nav-icon { transform: rotate(90deg); }
+.log-toggle .section-count { font: 400 13px/1.3 var(--t2-texte-police); letter-spacing: normal; }
 .log-empty { color: var(--t2-texte-2); }
 
 /* ── Paramètres ───────────────────────────────────────────────────────────── */
@@ -2133,6 +2252,7 @@ select {
     .lang-switch button:not(.active):active { color: var(--t2-texte); }
     .template-help-toggle:active { color: var(--t2-texte-2); }
     .artist-toggle:active { background: var(--t2-survol); }
+    .log-toggle:active { background: var(--t2-survol); }
     .quality-btn:not(.active):active { background: var(--t2-verre-fort); }
     .now-card:active { background: var(--t2-verre-fort); }
     .user-label-alert:active { background: var(--t2-texte-2); }

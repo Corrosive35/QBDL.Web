@@ -10,6 +10,86 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-22
+
+### Added
+- **Choix des pistes d'un album depuis la Recherche** : un bouton « Pistes » sur chaque carte
+  d'album déplie sa liste de pistes (numéro, disque quand l'album en compte plusieurs, titre, durée,
+  qualité quand elle est connue), chargée seulement à l'ouverture. Les pistes pas encore
+  téléchargées sont cochées ; « Tout cocher » / « Tout décocher » et « Télécharger la sélection »
+  ajoutent l'album à la file avec les seules pistes cochées. Toutes cochées, c'est un album complet
+  ordinaire.
+  - La sélection garde le comportement d'un album : mêmes dossiers, modèles, pochette, tags et
+    bonus (livrets), et chaque fichier garde son vrai numéro de piste (les pistes 3 et 7 donnent 03
+    et 07).
+  - La file affiche « 3 pistes sur 12 » sous le titre d'un album partiel.
+  - Même album déjà dans la file : la nouvelle demande ajoute ses pistes à la sélection, sans
+    doublon, et la file affiche la sélection cumulée. En attente, l'album garde sa place et prendra
+    aussi les pistes ajoutées ; en cours, la demande est refusée (« Déjà dans la file ») ; terminé
+    (ou en échec, ou annulé), il est remis en attente et ne télécharge que les pistes nouvellement
+    demandées, dans le même dossier. « Relancer » reprend toute la sélection cumulée.
+  - Les pistes déjà téléchargées portent la mention « Déjà téléchargé » sous leur titre et sont
+    décochées à l'ouverture ; si toutes le sont, rien n'est coché et « Tout cocher » reste
+    disponible. La marque vient de la file du compte, pas du disque : les pistes réellement
+    obtenues par un élément album ou piste (fichier écrit, ou déjà présent avec « Ignorer le
+    téléchargement » pour les fichiers en double). Elles restent marquées après « Relancer » ou une
+    nouvelle demande ; une piste en échec n'est pas marquée. Liste ouverte, la mention suit la file
+    à chaque piste terminée, mais les cases ne changent pas.
+- **Journal de téléchargement conservé d'un redémarrage à l'autre** : chaque compte retrouve son
+  journal après un redémarrage du conteneur ou une mise à jour de l'image, mêmes lignes dans le même
+  ordre. Il est enregistré dans `/config/logs/<identifiant du compte>.jsonl`, un fichier par compte,
+  nommé d'après l'identifiant interne du compte : un renommage n'y change rien. La limite ne change
+  pas : au-delà de 1 200 lignes, les 400 plus anciennes partent, sur le disque comme en mémoire.
+  « Effacer le journal » vide aussi le fichier, et la suppression d'un compte le supprime.
+- **File d'attente conservée d'un redémarrage à l'autre** : chaque compte retrouve toute sa file
+  après un redémarrage du conteneur ou une mise à jour de l'image : éléments en attente, terminés,
+  en échec et annulés, dans le même ordre, avec leur état, leur erreur, leurs dates, leur titre,
+  leur sous-titre, leur pochette, leur sélection de pistes et les pistes déjà obtenues. La
+  progression en direct (pourcentage, vitesse) n'est pas conservée.
+  - Un élément en cours à l'arrêt du conteneur repasse en attente et reprend depuis le début. La
+    file reprend toute seule au démarrage s'il reste des éléments en attente, sauf si les
+    téléchargements sont bloqués faute d'abonnement.
+  - Pour cela, la connexion Qobuz enregistrée est rétablie dès le démarrage du serveur, avec la
+    vérification du compte (abonnement, offre) qui se faisait jusqu'ici à la première page ouverte.
+  - Enregistrée dans `/config/queue/<identifiant du compte>.json`, un fichier par compte, nommé
+    comme le journal. Les changements sont écrits par rafales, à quelques secondes d'intervalle et à
+    l'arrêt du serveur, dans un fichier temporaire qui remplace ensuite l'ancien. Un fichier absent
+    ou illisible donne une file vide ; un compte supprimé entre-temps ne télécharge rien.
+  - Aucune limite sur les éléments en attente. Jusqu'à 5 000 éléments terminés, en échec ou
+    annulés sont gardés par compte ; au-delà, les plus anciens (par heure de fin) partent.
+  - « Vider la file », « Effacer les terminés », le retrait d'un élément et la suppression d'un
+    compte s'appliquent aussi au fichier.
+- **« Afficher plus » dans la file** : la page Téléchargement affiche tous les éléments en cours et
+  en attente, puis les 100 terminés, en échec ou annulés les plus récents ; « Afficher plus » en
+  ajoute 100 à chaque clic et indique combien il en reste. Les éléments masqués comptent toujours
+  pour les marques « Déjà téléchargé » et le grisage des boutons de la Recherche.
+
+### Changed
+- **Pastilles d'état colorées dans la file** : en cours en orange, en attente en bleu clair, terminé
+  en vert, échec en rouge, annulé en gris et barré. Les formes ne changent pas (plein, point
+  pointillé, verre, contour, barré) : l'état se lit toujours sans les couleurs. Les teintes gardent
+  un contraste AA sur le fond de pochettes ; les lignes terminées ou annulées restent estompées,
+  mais plus leur pastille.
+- **Journal de téléchargement repliable** : sur la page Téléchargement, le journal devient un
+  panneau replié par défaut à chaque ouverture de la page. Son en-tête (titre, nombre de lignes,
+  flèche) le déplie ou le replie d'un clic ou d'un tap ; « Effacer le journal » reste accessible
+  replié. Déplié, il défile jusqu'à la dernière ligne, comme avant. Replié, ses lignes ne sont ni
+  affichées ni défilées.
+
+### Fixed
+- Interface non rafraîchie après une mise à jour : le navigateur, et le WebView de l'application
+  Android, pouvaient garder l'ancienne feuille de style, dont l'adresse ne changeait pas d'une
+  version à l'autre, et afficher les nouveaux éléments avec l'apparence par défaut du navigateur
+  jusqu'à un rechargement sans cache. L'adresse de la feuille de style porte maintenant une
+  empreinte de son contenu (`css/app.css?v=…`) : elle change à chaque mise à jour qui touche le
+  fichier. De même pour l'icône, l'icône d'écran d'accueil et le manifeste de l'application web.
+- Album reçu sans pistes : Qobuz renvoie parfois un album dont la liste de pistes est vide, puis la
+  liste complète quelques minutes plus tard. Le téléchargement créait alors le dossier, enregistrait
+  la pochette et finissait « Terminé » sans une ligne au journal. Il s'arrête désormais avant
+  d'écrire quoi que ce soit, consigne « Aucune piste reçue pour cet album ; réessayez plus tard. »,
+  et l'élément de la file finit en « Échec », prêt à être relancé. Dans une discographie, l'album
+  est signalé en échec et les suivants continuent.
+
 ## [1.10.2] - 2026-12-15
 
 ### Fixed

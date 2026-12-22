@@ -9,6 +9,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-22
+
+### Added
+- **Choosing an album's tracks from Search**: a "Tracks" button on each album card opens its track
+  list (number, disc when the album has several, title, duration, quality when known), loaded only
+  when opened. Tracks not downloaded yet are checked; "Check all" / "Uncheck all" and "Download
+  selection" queue the album with the checked tracks only. With every track checked, it is a
+  regular full album.
+  - The selection keeps the album's behavior: same folders, templates, cover, tags and goodies
+    (booklets), and each file keeps its real track number (tracks 3 and 7 give 03 and 07).
+  - The queue shows "3 tracks of 12" under the title of a partial album.
+  - Same album already in the queue: the new request adds its tracks to the selection, without a
+    duplicate, and the queue shows the combined selection. While pending, the album keeps its place
+    and takes the added tracks too; while running, the request is refused ("Already in the
+    queue"); once finished (done, failed or cancelled), it goes back to pending and downloads only
+    the newly requested tracks, into the same folder. "Retry" takes the whole combined selection.
+  - Tracks already downloaded show "Already downloaded" under their title and start unchecked; when
+    every track already is, nothing is checked and "Check all" stays available. The mark comes from
+    the account's queue, not from the disk: the tracks actually obtained by an album item or a
+    single-track item (file written, or already there with "Skip the download" for duplicate
+    files). They stay marked after "Retry" or a new request; a failed track is not marked. While the
+    list is open, the mark follows the queue as each track finishes, but the checkboxes do not
+    change.
+- **Download log kept across restarts**: each account finds its log again after a container
+  restart or an image update, with the same lines in the same order. It is saved in
+  `/config/logs/<account id>.jsonl`, one file per account, named after the account's internal
+  identifier, so renaming the account changes nothing. The limit is unchanged: past 1,200 lines,
+  the 400 oldest go, on disk as in memory. "Clear log" also empties the file, and deleting an
+  account deletes it.
+- **Download queue kept across restarts**: each account finds its whole queue again after a
+  container restart or an image update: pending, done, failed and cancelled items, in the same
+  order, with their status, error, dates, title, subtitle, cover, track selection and tracks
+  already obtained. Live progress (percentage, speed) is not kept.
+  - An item that was running when the container stopped goes back to pending and starts over. The
+    queue resumes on its own at startup as soon as pending items remain, unless downloads are
+    blocked for lack of a subscription.
+  - To make that possible, the saved Qobuz sign-in is restored when the server starts, along with
+    the account check that used to run on the first page opened (subscription, plan).
+  - Saved in `/config/queue/<account id>.json`, one file per account, named like the log. Changes
+    are written in batches, a couple of seconds apart and when the server stops, through a
+    temporary file that then replaces the old one. A missing or unreadable file gives an empty
+    queue; an account deleted in the meantime downloads nothing.
+  - No limit on pending items. Up to 5,000 done, failed or cancelled items are kept per account;
+    past that, the oldest (by end time) go.
+  - "Clear queue", "Clear finished", removing an item and deleting an account apply to the file
+    as well.
+- **"Show more" in the queue**: the Download page shows every running and pending item, then the
+  100 most recent done, failed or cancelled ones; "Show more" adds 100 at a time and shows how many
+  remain. Hidden items still count for the "Already downloaded" marks and disabled buttons in
+  Search.
+
+### Changed
+- **Colored status badges in the queue**: running in orange, pending in light blue, done in green,
+  failed in red, cancelled in gray and struck through. The shapes do not change (solid, dotted
+  dot, glass, outline, struck through), so the status still reads without colors. The tints keep
+  AA contrast on the cover-wall background; done and cancelled rows stay dimmed, but no longer
+  their badge.
+- **Collapsible download log**: on the Download page, the log is now a panel folded by default
+  each time the page opens. Its header (title, line count, arrow) unfolds or folds it with a click
+  or a tap; "Clear log" stays available while folded. Once unfolded, it scrolls to the last line as
+  before. While folded, its lines are neither drawn nor scrolled.
+
+### Fixed
+- Interface not refreshed after an update: the browser, and the Android app's WebView, could keep
+  the previous stylesheet, whose address never changed from one version to the next, and show new
+  elements with the browser's default look until a reload without cache. The stylesheet address
+  now carries a fingerprint of its content (`css/app.css?v=…`), so it changes with every update
+  that touches the file. Same for the icon, the home-screen icon and the web app manifest.
+- Album received with no tracks: Qobuz sometimes returns an album with an empty track list, then
+  the full one a few minutes later. The download used to create the folder, save the cover and
+  end as "Done" without a single line in the log. It now stops before writing anything, logs "No
+  tracks received for this album; try again later." and the queue item ends as "Failed", ready to
+  be retried. In a discography, the album is reported as failed and the next ones continue.
+
 ## [1.10.2] - 2026-12-15
 
 ### Fixed

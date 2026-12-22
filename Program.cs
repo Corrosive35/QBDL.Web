@@ -52,6 +52,10 @@ builder.Services.AddSingleton<QobuzApiService>();
 builder.Services.AddSingleton<QobuzSignInService>();
 builder.Services.AddSingleton<TemplateService>();
 builder.Services.AddSingleton<TaggingService>();
+// Journal de téléchargement de chaque compte, sous CONFIG_PATH/logs : il survit aux redémarrages.
+builder.Services.AddSingleton<DownloadLogStore>();
+// File d'attente de chaque compte, sous CONFIG_PATH/queue : elle aussi survit aux redémarrages.
+builder.Services.AddSingleton<DownloadQueueStore>();
 builder.Services.AddSingleton<DownloadService>();
 builder.Services.AddSingleton<SearchStateStore>();
 // Singleton : il ne porte que les catalogues. La langue, propre à chaque utilisateur, est fixée par
@@ -130,6 +134,41 @@ var userStore = app.Services.GetRequiredService<UserStore>();
 // Instancié dès le démarrage : charge les catalogues et signale dans les logs toute clé de
 // traduction manquante avant la première requête.
 app.Services.GetRequiredService<LocalizationService>();
+
+// Connexion Qobuz enregistrée, rétablie dès le démarrage plutôt qu'à la première page ouverte (où
+// Login.razor le fait aussi) : la file d'attente enregistrée doit reprendre sans attendre une
+// visite, et sans connexion chacun de ses éléments échouerait. La fiche du compte est relue en
+// arrière-plan, comme sur la page de connexion, pour qu'un abonnement expiré se voie avant le
+// premier téléchargement ; si Qobuz est injoignable, le dernier état connu reste.
+{
+    var settingsService = app.Services.GetRequiredService<SettingsService>();
+    var qobuz = app.Services.GetRequiredService<QobuzApiService>();
+    var saved = settingsService.Settings;
+    if (!string.IsNullOrEmpty(saved.UserAuthToken) && !string.IsNullOrEmpty(saved.AppId) && !string.IsNullOrEmpty(saved.AppSecret))
+    {
+        var appId = saved.AppId;
+        var token = saved.UserAuthToken;
+        qobuz.SetCredentials(appId, saved.AppSecret, token);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var user = await qobuz.GetUserInfoAsync(appId, token, timeout.Token);
+                if (user != null) settingsService.Update(x => x.ApplyAccountStatus(user));
+            }
+            catch (Exception ex)
+            {
+                // ex.Message ne contient ni le jeton ni le secret (voir Login.razor).
+                app.Logger.LogWarning("Qobuz account revalidation at startup failed: {Type}: {Reason}", ex.GetType().Name, ex.Message);
+            }
+        });
+    }
+}
+
+// Instancié dès le démarrage, après la connexion Qobuz : recharge le journal et la file de chaque
+// compte, et relance les éléments en attente.
+app.Services.GetRequiredService<DownloadService>();
 
 if (!app.Environment.IsDevelopment())
 {

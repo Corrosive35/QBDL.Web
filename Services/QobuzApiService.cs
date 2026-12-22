@@ -29,6 +29,10 @@ public class QobuzApiService
         _http.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
     }
 
+    /// <summary>Levé après chaque <see cref="SetCredentials"/> : la file d'attente enregistrée repart
+    /// dès que le compte est connecté.</summary>
+    public event Action? CredentialsChanged;
+
     public void SetCredentials(string appId, string appSecret, string userAuthToken)
     {
         _appId = appId;
@@ -38,6 +42,9 @@ public class QobuzApiService
         _http.DefaultRequestHeaders.Remove("X-App-Id");
         if (!string.IsNullOrEmpty(appId))
             _http.DefaultRequestHeaders.Add("X-App-Id", appId);
+
+        try { CredentialsChanged?.Invoke(); }
+        catch (Exception ex) { _logger.LogWarning(ex, "CredentialsChanged handler failed"); }
     }
 
     // ─── App ID / Secret Retrieval ───

@@ -8,7 +8,9 @@ namespace QBDL.Web.Services;
 
 public enum QueueItemStatus { Pending, Running, Completed, Failed, Cancelled }
 
-public enum EnqueueResult { Added, Requeued, AlreadyQueued, InvalidUrl }
+/// <summary>Updated : album déjà en attente, dont la sélection de pistes a été remplacée, à la même
+/// place dans la file.</summary>
+public enum EnqueueResult { Added, Requeued, Updated, AlreadyQueued, InvalidUrl }
 
 public class QueueItem
 {
@@ -30,6 +32,31 @@ public class QueueItem
     public string Label { get; set; } = "";
     public string? SubLabel { get; set; }
     public string? Thumbnail { get; set; }
+
+    /// <summary>Album seulement : pistes demandées depuis la Recherche, cumulées d'une demande à
+    /// l'autre (celles qu'affiche « 3 pistes sur 12 »), null pour l'album entier. Jamais modifiée en
+    /// place : remplacée d'un bloc, sous le verrou du service, et jamais pendant un passage.</summary>
+    public IReadOnlyList<int>? TrackIds { get; set; }
+
+    /// <summary>Album seulement : pistes à prendre au prochain passage, null pour toute la sélection
+    /// (<see cref="TrackIds"/>). Renseignée quand un album déjà traité est redemandé avec d'autres
+    /// pistes : seules celles-ci partent, les autres l'ont déjà été. Remise à null à la fin du
+    /// passage et par « Relancer ». Mêmes règles de modification que TrackIds.</summary>
+    public IReadOnlyList<int>? PendingTrackIds { get; set; }
+
+    /// <summary>Album ou piste seule : pistes acquises, cumulées d'un passage à l'autre. Une piste
+    /// compte dès que son fichier est écrit, ou qu'il existait déjà en mode « ignorer » ; une piste
+    /// en échec n'y entre pas. Gardée par « Relancer » et par une nouvelle demande, puisque les
+    /// fichiers restent sur le disque. Porte la marque « Déjà téléchargé » de la liste des pistes
+    /// (<see cref="DownloadService.DoneTracksOf"/>). Vide pour un élément qui n'a encore rien acquis ;
+    /// null pour un album entier terminé repris d'un fichier antérieur à ce champ (toutes ses pistes,
+    /// voir QueueFileEntry), et pour les autres sortes d'éléments. Jamais modifiée en place :
+    /// remplacée d'un bloc, sous le verrou du service, par le worker pendant le passage.</summary>
+    public IReadOnlyList<int>? DoneTrackIds { get; set; }
+
+    /// <summary>Nombre de pistes de l'album au moment de la sélection, pour « 3 pistes sur 12 ».
+    /// 0 pour l'album entier.</summary>
+    public int TrackTotal { get; set; }
 
     public QueueItemStatus Status { get; set; } = QueueItemStatus.Pending;
     public string? Error { get; set; }
@@ -65,8 +92,18 @@ public class DownloadProgress
     public string? CurrentQueueItemId { get; set; }
 }
 
-/// <summary>Les champs d'affichage ne sont connus que depuis la page Recherche.</summary>
-public record QueueRequest(string Url, string? Label = null, string? SubLabel = null, string? Thumbnail = null);
+/// <summary>File d'un compte pour la page Téléchargement : tous les éléments en cours et en attente,
+/// dans l'ordre de la file, puis les terminés, en échec ou annulés les plus récents d'abord, limités
+/// à ce que la page affiche. Les autres restent gardés, et comptés dans FinishedTotal.</summary>
+public sealed record QueueView(IReadOnlyList<QueueItem> Active, IReadOnlyList<QueueItem> Finished, int FinishedTotal)
+{
+    public int Total => Active.Count + FinishedTotal;
+}
+
+/// <summary>Les champs d'affichage, comme la sélection de pistes d'un album, ne sont connus que
+/// depuis la page Recherche.</summary>
+public record QueueRequest(string Url, string? Label = null, string? SubLabel = null, string? Thumbnail = null,
+    IReadOnlyList<int>? TrackIds = null, int TrackTotal = 0);
 
 /// <summary>
 /// Droits de streaming insuffisants. Qobuz ne renvoie pas d'erreur : il sert un extrait MP3 de
@@ -88,6 +125,8 @@ public class DownloadService
     private readonly TaggingService _tagging;
     private readonly LocalizationService _loc;
     private readonly ILogger<DownloadService> _logger;
+    private readonly DownloadLogStore _logStore;
+    private readonly DownloadQueueStore _queueStore;
 
     // ─── État partagé ───
     // Un seul verrou pour la file, les Lane et les index dérivés. Le rendu ne lit que des
@@ -114,8 +153,26 @@ public class DownloadService
     // _gate ; levé par un worker, abaissé par tout ajout ou « relancer ».
     private bool _subscriptionBlocked;
 
+    // Limite du journal de chaque compte, en mémoire comme sur le disque (DownloadLogStore) : au-delà
+    // de 1 200 lignes, les 400 plus anciennes partent ; il en reste donc entre 800 et 1 200.
     private const int LogMaxLines = 1200;
     private const int LogTrimLines = 400;
+
+    // Éléments terminés, en échec ou annulés gardés par compte, en mémoire comme dans son fichier
+    // (DownloadQueueStore) : au-delà, les plus anciens (FinishedAt) sont retirés. Aucune limite sur
+    // les éléments en attente : un travail demandé n'est jamais jeté.
+    public const int QueueMaxFinished = 5000;
+
+    // Les changements de la file sont enregistrés par rafales : un fichier de quelques milliers
+    // d'éléments n'est pas réécrit à chaque changement d'état.
+    private static readonly TimeSpan QueueSaveDelay = TimeSpan.FromSeconds(2);
+
+    // Comptes dont la file a changé depuis le dernier enregistrement. Sous _gate.
+    private readonly HashSet<string> _dirtyQueues = new(StringComparer.Ordinal);
+    private int _queueSaveScheduled;
+    // Sérialise instantané et écriture : un enregistrement plus récent ne peut pas être écrasé par
+    // un plus ancien. Toujours pris avant _gate, jamais sous lui.
+    private readonly object _queueSaveGate = new();
 
     // Progression d'un utilisateur qui n'a encore rien lancé. Jamais mutée.
     private static readonly DownloadProgress IdleProgress = new();
@@ -124,9 +181,10 @@ public class DownloadService
     /// du propriétaire : chaque page ne se redessine que pour le sien.</summary>
     public event Action<string?>? OnProgressChanged;
 
-    /// <summary>Basse fréquence (ajout, fin, réordonnancement), jamais étranglé : c'est lui qu'écoutent
-    /// la pastille et le grisage des boutons, pas OnProgressChanged. Identifiant du propriétaire, ou
-    /// null pour un changement qui concerne tout le monde (levée du blocage d'abonnement).</summary>
+    /// <summary>Basse fréquence (ajout, fin, réordonnancement, piste acquise), jamais étranglé : c'est
+    /// lui qu'écoutent la pastille, le grisage des boutons et les marques de la Recherche, pas
+    /// OnProgressChanged. Identifiant du propriétaire, ou null pour un changement qui concerne tout le
+    /// monde (levée du blocage d'abonnement).</summary>
     public event Action<string?>? OnQueueChanged;
 
     private static readonly Regex QobuzStoreLinkRegex = new(
@@ -186,7 +244,7 @@ public class DownloadService
         public string SessionId { get; } = Guid.NewGuid().ToString("N")[..8];
     }
 
-    public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
+    public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, DownloadLogStore logStore, DownloadQueueStore queueStore, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
     {
         _api = api;
         _settings = settings;
@@ -195,13 +253,99 @@ public class DownloadService
         _tagging = tagging;
         _loc = loc;
         _logger = logger;
+        _logStore = logStore;
+        _queueStore = queueStore;
 
         _appCt = _appCts.Token;
         // Sans cela, `docker stop` attendrait le délai de grâce complet pendant qu'un téléchargement
         // continue dans le vide.
-        lifetime.ApplicationStopping.Register(() => { try { _appCts.Cancel(); } catch { } });
+        // Puis la file est enregistrée telle quelle : l'élément en cours y figure « en cours », et
+        // repassera en attente au démarrage suivant.
+        lifetime.ApplicationStopping.Register(() =>
+        {
+            try { _appCts.Cancel(); } catch { }
+            SaveQueues();
+        });
 
         MigrateTempFolder();
+        RestoreLogs();
+        RestoreQueue();
+
+        // Connexion Qobuz établie ou rétablie (démarrage, page de connexion, connexion du compte) :
+        // les files qui attendaient repartent.
+        _api.CredentialsChanged += OnQobuzCredentialsChanged;
+    }
+
+    /// <summary>
+    /// File de chaque compte telle qu'elle était à l'arrêt précédent. Un élément resté « en cours »
+    /// repasse en attente et reprendra depuis le début ; les éléments d'un compte supprimé entre-temps
+    /// ne sont pas chargés. Les files ne repartent que si le compte Qobuz est connecté : sinon chaque
+    /// élément échouerait. Program.cs rétablit cette connexion avant de construire ce service.
+    /// </summary>
+    private void RestoreQueue()
+    {
+        var restored = new List<(string Owner, List<QueueItem> Items)>();
+        foreach (var account in _users.All())
+        {
+            var items = _queueStore.Load(account.Id);
+            if (items.Count > 0) restored.Add((account.Id, items));
+        }
+
+        lock (_gate)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (owner, items) in restored)
+            {
+                foreach (var item in items)
+                {
+                    // L'unicité par URL tient aussi pour un fichier modifié à la main.
+                    if (!seen.Add(Key(owner, item.Url))) continue;
+                    if (item.Status == QueueItemStatus.Running)
+                    {
+                        item.Status = QueueItemStatus.Pending;
+                        item.StartedAt = null;
+                    }
+                    _queue.Add(item);
+                }
+                TrimFinishedLocked(owner);
+                // Réécrit au premier enregistrement : le fichier reflète la file nettoyée.
+                _dirtyQueues.Add(owner);
+            }
+            RebuildIndexesLocked();
+            if (_api.IsLoggedIn) StartPendingLanesLocked();
+        }
+        if (restored.Count > 0) ScheduleQueueSave();
+    }
+
+    private void OnQobuzCredentialsChanged()
+    {
+        if (!_api.IsLoggedIn) return;
+        lock (_gate) StartPendingLanesLocked();
+    }
+
+    /// <summary>Démarre le worker de chaque compte qui a des éléments en attente. Le blocage
+    /// d'abonnement est respecté : un worker bloqué se retire sans rien prendre.</summary>
+    private void StartPendingLanesLocked()
+    {
+        var owners = _queue.Where(i => i.Status == QueueItemStatus.Pending)
+                           .Select(i => i.OwnerId)
+                           .Distinct()
+                           .ToList();
+        foreach (var owner in owners) StartLaneLocked(owner);
+    }
+
+    /// <summary>
+    /// Journal de chaque compte tel qu'il était à l'arrêt précédent. Lecture des fichiers hors du
+    /// verrou ; seuls les comptes existants sont lus.
+    /// </summary>
+    private void RestoreLogs()
+    {
+        foreach (var account in _users.All())
+        {
+            var lines = _logStore.Load(account.Id, LogMaxLines);
+            if (lines.Count == 0) continue;
+            lock (_gate) LaneLocked(account.Id).Log.AddRange(lines);
+        }
     }
 
     /// <summary>Déplace qbdlx-temp de /downloads vers /config (installations existantes).</summary>
@@ -248,6 +392,33 @@ public class DownloadService
         lock (_gate) return _queue.Where(i => i.OwnerId == ownerId).ToList();
     }
 
+    /// <summary>Même garantie que <see cref="QueueSnapshot"/>, sans recopier les milliers d'éléments
+    /// terminés que la page n'affiche pas.</summary>
+    public QueueView QueueViewFor(string ownerId, int finishedLimit)
+    {
+        lock (_gate)
+        {
+            var active = new List<QueueItem>();
+            var finished = new List<QueueItem>();
+            foreach (var it in _queue)
+            {
+                if (it.OwnerId != ownerId) continue;
+                (it.IsFinished ? finished : active).Add(it);
+            }
+            var shown = finished.OrderByDescending(i => i.FinishedAt ?? i.EnqueuedAt)
+                                .Take(Math.Max(0, finishedLimit))
+                                .ToList();
+            return new QueueView(active, shown, finished.Count);
+        }
+    }
+
+    /// <summary>Élément en cours de ce compte, ou null : pour la pastille « En cours », rafraîchie à
+    /// chaque progression, sans recopier la file.</summary>
+    public QueueItem? RunningItem(string ownerId)
+    {
+        lock (_gate) return _queue.FirstOrDefault(i => i.OwnerId == ownerId && i.Status == QueueItemStatus.Running);
+    }
+
     public IReadOnlyList<string> LogSnapshot(string ownerId)
     {
         lock (_gate) return _lanes.TryGetValue(ownerId, out var lane) ? lane.Log.ToList() : new List<string>();
@@ -277,6 +448,45 @@ public class DownloadService
     {
         if (!TryParseQobuzUrl(url, out var canonical, out _, out _)) return false;
         lock (_gate) return _doneUrls.Contains(Key(ownerId, canonical));
+    }
+
+    /// <summary>
+    /// Pistes de cet album déjà acquises par ce compte, parmi <paramref name="trackIds"/> (celles de sa
+    /// liste dans la Recherche) : par l'élément de l'album, ou par un élément « piste » à part. Tiré de
+    /// la file seule, pas du disque : un fichier effacé depuis reste compté, un fichier posé à la main
+    /// ne l'est pas, et un élément retiré de la file n'est plus compté.
+    /// </summary>
+    public IReadOnlySet<int> DoneTracksOf(string ownerId, string albumId, IReadOnlyCollection<int> trackIds)
+    {
+        var done = new HashSet<int>();
+        if (trackIds.Count == 0) return done;
+        var wanted = trackIds.ToHashSet();
+
+        lock (_gate)
+        {
+            foreach (var it in _queue)
+            {
+                if (it.OwnerId != ownerId) continue;
+
+                IReadOnlyList<int>? acquired;
+                if (it.Kind == "album" && string.Equals(it.RefId, albumId, StringComparison.OrdinalIgnoreCase))
+                {
+                    // null : album entier terminé, repris d'un fichier antérieur (voir DoneTrackIds).
+                    if (it.DoneTrackIds == null) return wanted;
+                    acquired = it.DoneTrackIds;
+                }
+                else if (it.Kind == "track")
+                {
+                    acquired = it.DoneTrackIds;
+                }
+                else continue;
+
+                if (acquired == null) continue;
+                foreach (var id in acquired)
+                    if (wanted.Contains(id)) done.Add(id);
+            }
+        }
+        return done;
     }
 
     private static string Key(string ownerId, string url) => $"{ownerId}|{url}";
@@ -326,7 +536,10 @@ public class DownloadService
 
     // ─── Ajout à la file ───
 
-    public EnqueueResult Enqueue(string ownerId, string url, string? label = null, string? subLabel = null, string? thumbnail = null)
+    /// <param name="trackIds">Album seulement : pistes à télécharger, null pour l'album entier. Une
+    /// sélection qui couvre toutes les pistes (<paramref name="trackTotal"/>) vaut l'album entier.</param>
+    public EnqueueResult Enqueue(string ownerId, string url, string? label = null, string? subLabel = null, string? thumbnail = null,
+        IReadOnlyList<int>? trackIds = null, int trackTotal = 0)
     {
         if (!TryParseQobuzUrl(url, out var canonical, out var kind, out var refId))
         {
@@ -334,13 +547,48 @@ public class DownloadService
             return EnqueueResult.InvalidUrl;
         }
 
+        var selection = NormalizeSelection(kind, trackIds, trackTotal);
+        // Une sélection vide ne demande rien : la page désactive alors son bouton, mais l'album
+        // entier ne doit pas partir pour autant si l'appel arrive quand même.
+        if (selection is { Count: 0 }) return EnqueueResult.InvalidUrl;
+        var selectionTotal = selection == null ? 0 : trackTotal;
+
         EnqueueResult result;
         lock (_gate)
         {
             var existing = _queue.FirstOrDefault(i => i.OwnerId == ownerId
                 && string.Equals(i.Url, canonical, StringComparison.OrdinalIgnoreCase));
 
-            if (existing is { IsFinished: false })
+            if (existing is { Status: QueueItemStatus.Pending } && existing.Kind == "album")
+            {
+                // Album en attente redemandé : les pistes demandées s'ajoutent à sa sélection, sans
+                // doublon (l'unicité par URL tient) et sans changer de place ; au passage qu'il
+                // attend aussi. Rien de nouveau (pistes déjà comprises) : « Déjà dans la file ».
+                // Une fois démarré, l'élément ne change plus : la branche suivante refuse.
+                var total = trackTotal > 0 ? trackTotal : existing.TrackTotal;
+                var merged = UnionSelection(existing.TrackIds, selection, total);
+                var pending = existing.PendingTrackIds == null
+                    ? null
+                    : UnionSelection(existing.PendingTrackIds, selection, total);
+                if (pending != null && SameSelection(pending, merged)) pending = null;
+
+                if (SameSelection(existing.TrackIds, merged) && SameSelection(existing.PendingTrackIds, pending))
+                {
+                    result = EnqueueResult.AlreadyQueued;
+                }
+                else
+                {
+                    existing.TrackIds = merged;
+                    existing.TrackTotal = merged == null ? 0 : total;
+                    existing.PendingTrackIds = pending;
+                    if (!string.IsNullOrWhiteSpace(label)) existing.Label = label!;
+                    if (!string.IsNullOrWhiteSpace(subLabel)) existing.SubLabel = subLabel;
+                    if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
+                    MarkQueueDirtyLocked(ownerId);
+                    result = EnqueueResult.Updated;
+                }
+            }
+            else if (existing is { IsFinished: false })
             {
                 result = EnqueueResult.AlreadyQueued;
             }
@@ -353,12 +601,22 @@ public class DownloadService
                 existing.StartedAt = null;
                 existing.FinishedAt = null;
                 existing.EnqueuedAt = DateTime.UtcNow;
+                if (existing.Kind == "album")
+                {
+                    // La sélection affichée cumule toutes les demandes ; ce passage-ci ne prend que
+                    // les pistes demandées maintenant, dans le même dossier que les précédentes.
+                    var total = trackTotal > 0 ? trackTotal : existing.TrackTotal;
+                    var merged = UnionSelection(existing.TrackIds, selection, total);
+                    existing.TrackIds = merged;
+                    existing.TrackTotal = merged == null ? 0 : total;
+                    existing.PendingTrackIds = selection == null || SameSelection(selection, merged) ? null : selection;
+                }
                 if (!string.IsNullOrWhiteSpace(label)) existing.Label = label!;
                 if (!string.IsNullOrWhiteSpace(subLabel)) existing.SubLabel = subLabel;
                 if (!string.IsNullOrWhiteSpace(thumbnail)) existing.Thumbnail = thumbnail;
                 _queue.Remove(existing);
                 _queue.Add(existing);
-                ReindexLocked();
+                ReindexLocked(ownerId);
                 result = EnqueueResult.Requeued;
             }
             else
@@ -371,13 +629,17 @@ public class DownloadService
                     RefId = refId,
                     Label = string.IsNullOrWhiteSpace(label) ? canonical : label!,
                     SubLabel = subLabel,
-                    Thumbnail = thumbnail
+                    Thumbnail = thumbnail,
+                    TrackIds = selection,
+                    TrackTotal = selectionTotal,
+                    // Vide plutôt que null : null désigne un album entier repris d'un fichier antérieur.
+                    DoneTrackIds = kind is "album" or "track" ? Array.Empty<int>() : null
                 });
-                ReindexLocked();
+                ReindexLocked(ownerId);
                 result = EnqueueResult.Added;
             }
 
-            if (result != EnqueueResult.AlreadyQueued)
+            if (result is EnqueueResult.Added or EnqueueResult.Requeued)
             {
                 // Un ajout ou « relancer » lève le blocage d'abonnement pour retenter une fois, sinon une file
                 // bloquée n'aurait aucune issue. Si les droits manquent toujours, elle se rebloque aussitôt.
@@ -392,15 +654,39 @@ public class DownloadService
         return result;
     }
 
+    /// <summary>Null (album entier) hors album, sans sélection, ou quand toutes les pistes sont cochées :
+    /// un album entièrement coché reste un album ordinaire. Doublons retirés.</summary>
+    private static IReadOnlyList<int>? NormalizeSelection(string kind, IReadOnlyList<int>? trackIds, int trackTotal)
+    {
+        if (kind != "album" || trackIds == null) return null;
+        var distinct = trackIds.Distinct().ToList();
+        if (trackTotal > 0 && distinct.Count >= trackTotal) return null;
+        return distinct;
+    }
+
+    /// <summary>Union de deux sélections ; null (album entier) l'emporte, et une union qui couvre toutes
+    /// les pistes (<paramref name="trackTotal"/>) redevient l'album entier, comme dans
+    /// <see cref="NormalizeSelection"/>.</summary>
+    private static IReadOnlyList<int>? UnionSelection(IReadOnlyList<int>? a, IReadOnlyList<int>? b, int trackTotal)
+    {
+        if (a == null || b == null) return null;
+        var union = a.Concat(b).Distinct().ToList();
+        return trackTotal > 0 && union.Count >= trackTotal ? null : union;
+    }
+
+    private static bool SameSelection(IReadOnlyList<int>? a, IReadOnlyList<int>? b) =>
+        a == null || b == null ? a == null && b == null : a.Count == b.Count && a.ToHashSet().SetEquals(b);
+
     public (int added, int requeued, int duplicates, int invalid) EnqueueMany(string ownerId, IEnumerable<QueueRequest> requests)
     {
         int added = 0, requeued = 0, duplicates = 0, invalid = 0;
         foreach (var r in requests)
         {
-            switch (Enqueue(ownerId, r.Url, r.Label, r.SubLabel, r.Thumbnail))
+            switch (Enqueue(ownerId, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal))
             {
                 case EnqueueResult.Added: added++; break;
-                case EnqueueResult.Requeued: requeued++; break;
+                case EnqueueResult.Requeued:
+                case EnqueueResult.Updated: requeued++; break;
                 case EnqueueResult.AlreadyQueued: duplicates++; break;
                 default: invalid++; break;
             }
@@ -436,7 +722,7 @@ public class DownloadService
         lock (_gate)
         {
             changed = _queue.RemoveAll(i => i.OwnerId == ownerId && i.Status == QueueItemStatus.Pending) > 0;
-            if (changed) ReindexLocked();
+            if (changed) ReindexLocked(ownerId);
         }
         if (changed) RaiseQueueChanged(ownerId);
     }
@@ -447,7 +733,7 @@ public class DownloadService
         lock (_gate)
         {
             changed = _queue.RemoveAll(i => i.OwnerId == ownerId && i.IsFinished) > 0;
-            if (changed) ReindexLocked();
+            if (changed) ReindexLocked(ownerId);
         }
         if (changed) RaiseQueueChanged(ownerId);
     }
@@ -460,7 +746,7 @@ public class DownloadService
             // L'élément en cours ne se retire pas : il faut d'abord l'annuler.
             changed = _queue.RemoveAll(i => i.Id == itemId && i.OwnerId == ownerId
                                             && i.Status != QueueItemStatus.Running) > 0;
-            if (changed) ReindexLocked();
+            if (changed) ReindexLocked(ownerId);
         }
         if (changed) RaiseQueueChanged(ownerId);
     }
@@ -487,6 +773,7 @@ public class DownloadService
                 {
                     (_queue[idx], _queue[target]) = (_queue[target], _queue[idx]);
                     changed = true;   // l'ordre change, pas les statuts : pas de réindexation
+                    MarkQueueDirtyLocked(ownerId);
                 }
             }
         }
@@ -503,12 +790,15 @@ public class DownloadService
             {
                 item.Status = QueueItemStatus.Pending;
                 item.Error = null;
+                // Toute la sélection cumulée, pas seulement les pistes du dernier passage. Les pistes
+                // déjà acquises (DoneTrackIds) restent marquées : leurs fichiers sont sur le disque.
+                item.PendingTrackIds = null;
                 item.StartedAt = null;
                 item.FinishedAt = null;
                 item.EnqueuedAt = DateTime.UtcNow;
                 _queue.Remove(item);
                 _queue.Add(item);
-                ReindexLocked();
+                ReindexLocked(ownerId);
                 // « Relancer » est le geste naturel après un renouvellement d'abonnement : il lève
                 // le blocage, sans quoi le clic resterait sans effet.
                 _subscriptionBlocked = false;
@@ -525,6 +815,9 @@ public class DownloadService
         lock (_gate)
         {
             if (_lanes.TryGetValue(ownerId, out lane)) lane.Log.Clear();
+            // Sous _gate, comme les ajouts : une ligne écrite juste avant l'effacement ne peut pas
+            // reparaître après lui dans le fichier.
+            _logStore.Clear(ownerId);
         }
         if (lane != null) RaiseProgress(lane, force: true);
     }
@@ -542,22 +835,16 @@ public class DownloadService
             wasBlocked = _subscriptionBlocked;
             _subscriptionBlocked = false;
 
-            if (wasBlocked)
-            {
-                var owners = _queue.Where(i => i.Status == QueueItemStatus.Pending)
-                                   .Select(i => i.OwnerId)
-                                   .Distinct()
-                                   .ToList();
-                foreach (var owner in owners) StartLaneLocked(owner);
-            }
+            if (wasBlocked) StartPendingLanesLocked();
         }
 
         if (wasBlocked) RaiseQueueChanged(null);
     }
 
     /// <summary>
-    /// À la suppression d'un compte : ses éléments en attente disparaissent, celui en cours est
-    /// annulé, son journal est vidé. Les fichiers déjà téléchargés ne sont pas touchés.
+    /// À la suppression d'un compte : ses éléments disparaissent, celui en cours est annulé (il quitte
+    /// la file à sa fin), son journal est vidé, et ses fichiers de journal et de file sont supprimés.
+    /// Les fichiers déjà téléchargés ne sont pas touchés.
     /// </summary>
     public void RemoveAllFor(string ownerId)
     {
@@ -565,23 +852,34 @@ public class DownloadService
         lock (_gate)
         {
             _queue.RemoveAll(i => i.OwnerId == ownerId && i.Status != QueueItemStatus.Running);
-            ReindexLocked();
+            ReindexLocked(ownerId);
             if (_lanes.TryGetValue(ownerId, out var lane))
             {
                 cts = lane.ItemCts;
                 lane.Log.Clear();
             }
+            _logStore.Delete(ownerId);
         }
         try { cts?.Cancel(); } catch (ObjectDisposedException) { }
+        // Sans attendre la rafale suivante : la file du compte ne doit pas lui survivre.
+        SaveQueues();
         RaiseQueueChanged(ownerId);
     }
 
     // ─── Mécanique interne ───
 
-    /// <summary>À appeler sous _gate après toute mutation de statut ou de composition de la file.
-    /// Reconstruire les index plutôt que d'y appliquer des deltas : la file compte quelques
-    /// dizaines d'éléments au plus, et un index dérivé ne peut alors pas diverger de sa source.</summary>
-    private void ReindexLocked()
+    /// <summary>À appeler sous _gate après toute mutation de statut ou de composition de la file de
+    /// ce compte : index reconstruits, et file du compte enregistrée à la prochaine rafale.</summary>
+    private void ReindexLocked(string ownerId)
+    {
+        RebuildIndexesLocked();
+        MarkQueueDirtyLocked(ownerId);
+    }
+
+    /// <summary>Reconstruire les index plutôt que d'y appliquer des deltas : un parcours de quelques
+    /// milliers d'éléments à chaque changement d'état reste négligeable, et un index dérivé ne peut
+    /// alors pas diverger de sa source. Ils couvrent tous les éléments gardés, affichés ou non.</summary>
+    private void RebuildIndexesLocked()
     {
         _activeUrls.Clear();
         _doneUrls.Clear();
@@ -620,14 +918,83 @@ public class DownloadService
     /// par ici, c'est ce qui garantit que les index restent cohérents.</summary>
     private void SetStatus(QueueItem item, QueueItemStatus status, string? error = null)
     {
+        // Hors verrou (UserStore a le sien) : l'élément en cours d'un compte supprimé (RemoveAllFor)
+        // quitte la file à sa fin, ou à l'arrêt de l'application, au lieu d'y rester sans propriétaire,
+        // et son fichier avec lui.
+        var orphan = status != QueueItemStatus.Running && _users.Find(item.OwnerId) == null;
+
         lock (_gate)
         {
             item.Status = status;
             item.Error = error;
-            if (item.IsFinished) item.FinishedAt = DateTime.UtcNow;
-            ReindexLocked();
+            if (item.IsFinished)
+            {
+                item.FinishedAt = DateTime.UtcNow;
+                // Fin du passage : le suivant reprendra toute la sélection, sauf nouvelle demande.
+                // Gardé à l'arrêt de l'application (retour en attente) : la reprise refait le même.
+                item.PendingTrackIds = null;
+                TrimFinishedLocked(item.OwnerId);
+            }
+            if (orphan) _queue.Remove(item);
+            ReindexLocked(item.OwnerId);
         }
         RaiseQueueChanged(item.OwnerId);
+    }
+
+    /// <summary>Garde au plus <see cref="QueueMaxFinished"/> éléments terminés, en échec ou annulés pour
+    /// ce compte : les plus anciens partent. Les éléments en attente ne sont jamais touchés.</summary>
+    private void TrimFinishedLocked(string ownerId)
+    {
+        var finished = _queue.Where(i => i.OwnerId == ownerId && i.IsFinished).ToList();
+        if (finished.Count <= QueueMaxFinished) return;
+
+        var drop = finished.OrderBy(i => i.FinishedAt ?? i.EnqueuedAt)
+                           .Take(finished.Count - QueueMaxFinished)
+                           .ToHashSet();
+        _queue.RemoveAll(drop.Contains);
+    }
+
+    // ─── Enregistrement de la file ───
+
+    private void MarkQueueDirtyLocked(string ownerId)
+    {
+        _dirtyQueues.Add(ownerId);
+        ScheduleQueueSave();
+    }
+
+    /// <summary>Un seul enregistrement programmé à la fois ; les changements survenus d'ici là partent
+    /// avec lui. Sans verrou : peut être appelé sous _gate.</summary>
+    private void ScheduleQueueSave()
+    {
+        if (Interlocked.Exchange(ref _queueSaveScheduled, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(QueueSaveDelay, _appCt); }
+            catch (OperationCanceledException) { }
+            // Remis à zéro avant l'instantané : un changement qui suit en programme un autre.
+            Interlocked.Exchange(ref _queueSaveScheduled, 0);
+            SaveQueues();
+        });
+    }
+
+    /// <summary>Écrit la file des comptes qui ont changé. L'instantané est pris sous _gate, l'écriture
+    /// se fait hors de lui. Une file vide supprime le fichier du compte.</summary>
+    private void SaveQueues()
+    {
+        lock (_queueSaveGate)
+        {
+            List<(string Owner, List<QueueFileEntry> Entries)> snapshots;
+            lock (_gate)
+            {
+                var owners = _dirtyQueues.ToList();
+                _dirtyQueues.Clear();
+                snapshots = owners
+                    .Select(o => (o, _queue.Where(i => i.OwnerId == o).Select(QueueFileEntry.From).ToList()))
+                    .ToList();
+            }
+            foreach (var (owner, entries) in snapshots)
+                _queueStore.Write(owner, entries);
+        }
     }
 
     private void RaiseProgress(Lane lane, bool force = false)
@@ -657,11 +1024,21 @@ public class DownloadService
     }
 
     /// <summary>Purge par tranches de 400 lignes, moins coûteuse qu'un décalage à chaque ajout ; pas
-    /// d'autre effacement automatique. Sous _gate.</summary>
-    private static void AppendLogLocked(Lane lane, string msg)
+    /// d'autre effacement automatique. Sous _gate : l'ordre des écritures demandées au fichier est
+    /// celui des lignes en mémoire.</summary>
+    private void AppendLogLocked(Lane lane, string msg)
     {
         lane.Log.Add(msg);
-        if (lane.Log.Count > LogMaxLines) lane.Log.RemoveRange(0, LogTrimLines);
+        if (lane.Log.Count > LogMaxLines)
+        {
+            lane.Log.RemoveRange(0, LogTrimLines);
+            // Le fichier suit la purge, réécrit d'un bloc : il ne grossit jamais au-delà de la limite.
+            _logStore.Replace(lane.OwnerId, lane.Log.ToList());
+        }
+        else
+        {
+            _logStore.Append(lane.OwnerId, msg);
+        }
     }
 
     private void Log(string ownerId, string msg)
@@ -714,7 +1091,7 @@ public class DownloadService
                 {
                     item.Status = QueueItemStatus.Running;
                     item.StartedAt = DateTime.UtcNow;
-                    ReindexLocked();
+                    ReindexLocked(lane.OwnerId);
                 }
                 else
                 {
@@ -818,10 +1195,13 @@ public class DownloadService
             switch (item.Kind)
             {
                 case "album":
-                    await DownloadAlbumAsync(run, item.RefId);
+                    // Lu après le passage en cours : Enqueue ne touche plus la sélection à partir de là.
+                    // Pistes de ce passage, à défaut toute la sélection cumulée. Les pistes acquises
+                    // sont retenues dans l'élément au fil du passage.
+                    await DownloadAlbumAsync(run, item.RefId, item.PendingTrackIds ?? item.TrackIds, item);
                     break;
                 case "track":
-                    await DownloadSingleTrackAsync(run, item.RefId);
+                    await DownloadSingleTrackAsync(run, item.RefId, item);
                     break;
                 case "playlist":
                     await DownloadPlaylistAsync(run, item.RefId);
@@ -849,11 +1229,18 @@ public class DownloadService
             Log(run, l["log.complete"]);
             SetStatus(item, QueueItemStatus.Completed);
         }
+        catch (Exception) when (_appCt.IsCancellationRequested)
+        {
+            // Arrêt de l'application (docker stop, mise à jour de l'image) : l'élément n'a ni échoué
+            // ni été annulé par l'utilisateur. Il repasse en attente, à sa place, et reprendra depuis
+            // le début au démarrage suivant. Rien au journal : le processus s'éteint.
+            lock (_gate) item.StartedAt = null;
+            SetStatus(item, QueueItemStatus.Pending);
+        }
         catch (OperationCanceledException)
         {
-            // Annulation utilisateur : on le signale et on enchaîne. Arrêt applicatif : inutile de
-            // journaliser, le processus s'éteint et la boucle sortira sur _appCt.
-            if (!_appCt.IsCancellationRequested) Log(run, l["log.aborted"]);
+            // Annulation utilisateur : on le signale et on enchaîne.
+            Log(run, l["log.aborted"]);
             SetStatus(item, QueueItemStatus.Cancelled);
         }
         catch (SubscriptionRequiredException ex)
@@ -884,7 +1271,13 @@ public class DownloadService
 
     // ─── Album ───
 
-    private async Task DownloadAlbumAsync(ItemRun run, string albumId)
+    /// <param name="only">Pistes cochées dans la Recherche, null pour toutes. Les autres sont ignorées ;
+    /// dossiers, modèles, pochette, tags et bonus restent ceux de l'album, et chaque fichier garde
+    /// son vrai numéro de piste.</param>
+    /// <param name="record">Élément « album » de la file, qui retient les pistes acquises ; null quand
+    /// l'album fait partie d'une discographie, d'un label ou des favoris.</param>
+    private async Task DownloadAlbumAsync(ItemRun run, string albumId, IReadOnlyCollection<int>? only = null,
+        QueueItem? record = null)
     {
         var album = await _api.GetAlbumFullAsync(albumId);
         run.Progress.CurrentAlbum = album;
@@ -896,12 +1289,32 @@ public class DownloadService
             return;
         }
 
+        // Qobuz renvoie parfois une fiche d'album sans aucune piste, puis la bonne quelques minutes
+        // plus tard. Sans ce test, l'élément finissait « terminé » sur un dossier ne contenant que
+        // la pochette, sans une ligne au journal. Testé avant de créer le dossier : rien n'est écrit
+        // sur le disque. L'exception fait échouer l'élément ; dans une discographie, elle est
+        // consignée comme l'échec de cet album, et les suivants continuent.
+        var tracks = album.Tracks?.Items ?? new List<QobuzTrack>();
+        if (tracks.Count == 0)
+            throw new InvalidOperationException(run.L["log.albumNoTracks"]);
+
+        if (only != null)
+        {
+            var wanted = only.ToHashSet();
+            var albumTotal = tracks.Count;
+            tracks = tracks.Where(t => wanted.Contains(t.Id)).ToList();
+            // Les identifiants viennent de la liste affichée dans la Recherche : aucun ne peut
+            // manquer, sauf si Qobuz a changé l'album entre la sélection et le téléchargement.
+            if (tracks.Count == 0)
+                throw new InvalidOperationException(run.L["log.selectionNotFound"]);
+            Log(run, run.L.P("log.selection", tracks.Count, albumTotal));
+        }
+
         var downloadPath = _templates.CreatePath(s.DownloadLocation, s.ArtistTemplate, s.AlbumTemplate, null, album, null, null, s);
         Directory.CreateDirectory(downloadPath);
 
         await DownloadArtworkAsync(run, downloadPath, album);
 
-        var tracks = album.Tracks?.Items ?? new List<QobuzTrack>();
         int total = tracks.Count;
 
         for (int i = 0; i < total; i++)
@@ -919,6 +1332,9 @@ public class DownloadService
                 if (!trackInfo.Streamable && s.StreamableCheck) { Log(run, run.L.T("log.trackNotStreamable", track.TrackNumber)); continue; }
 
                 await DownloadTrackToFileAsync(run, "album", album, trackInfo, downloadPath, null);
+                // Retour normal : fichier écrit, ou déjà présent en mode « ignorer ». Une piste en
+                // échec lève, n'est pas retenue, et l'album continue avec la suivante.
+                RecordTrackDone(record, track.Id);
             }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
@@ -939,7 +1355,9 @@ public class DownloadService
 
     // ─── Single Track ───
 
-    private async Task DownloadSingleTrackAsync(ItemRun run, string trackId)
+    /// <param name="record">Élément « piste » de la file, qui retient la piste une fois acquise ; null
+    /// pour les pistes favorites.</param>
+    private async Task DownloadSingleTrackAsync(ItemRun run, string trackId, QueueItem? record = null)
     {
         var track = await _api.GetTrackAsync(trackId);
         if (track == null) { Log(run, run.L["log.trackNotFound"]); return; }
@@ -957,7 +1375,27 @@ public class DownloadService
 
         await DownloadArtworkAsync(run, downloadPath, album);
         await DownloadTrackToFileAsync(run, "track", album, track, downloadPath, null);
+        RecordTrackDone(record, track.Id);
         DeleteTempArtwork(run);
+    }
+
+    /// <summary>
+    /// Retient une piste acquise pendant le passage de cet élément, aussitôt, sans attendre la fin du
+    /// passage : un arrêt ou une annulation en cours d'album ne perd pas les pistes déjà là, et la
+    /// liste des pistes ouverte dans la Recherche les marque au fur et à mesure.
+    /// </summary>
+    private void RecordTrackDone(QueueItem? item, int trackId)
+    {
+        if (item == null) return;
+        lock (_gate)
+        {
+            var done = item.DoneTrackIds;
+            // null : album entier déjà acquis (repris d'un fichier antérieur), rien à ajouter.
+            if (done == null || done.Contains(trackId)) return;
+            item.DoneTrackIds = done.Append(trackId).ToList();
+            MarkQueueDirtyLocked(item.OwnerId);
+        }
+        RaiseQueueChanged(item.OwnerId);
     }
 
     // ─── Playlist ───
