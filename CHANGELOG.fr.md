@@ -10,6 +10,8 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-22
+
 ### Added
 - **Choix des pistes d'un album depuis la Recherche** : un bouton « Pistes » sur chaque carte
   d'album déplie sa liste de pistes (numéro, disque quand l'album en compte plusieurs, titre, durée,
@@ -17,13 +19,6 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   téléchargées sont cochées ; « Tout cocher » / « Tout décocher » et « Télécharger la sélection »
   ajoutent l'album à la file avec les seules pistes cochées. Toutes cochées, c'est un album complet
   ordinaire.
-  - Les pistes déjà téléchargées portent la mention « Déjà téléchargé » sous leur titre et sont
-    décochées à l'ouverture ; si toutes le sont, rien n'est coché et « Tout cocher » reste
-    disponible. La marque vient de la file du compte, pas du disque : les pistes réellement
-    obtenues par un élément album ou piste (fichier écrit, ou déjà présent avec « Ignorer le
-    téléchargement » pour les fichiers en double). Elles restent marquées après « Relancer » ou une
-    nouvelle demande ; une piste en échec n'est pas marquée. Liste ouverte, la mention suit la file
-    à chaque piste terminée, mais les cases ne changent pas.
   - La sélection garde le comportement d'un album : mêmes dossiers, modèles, pochette, tags et
     bonus (livrets), et chaque fichier garde son vrai numéro de piste (les pistes 3 et 7 donnent 03
     et 07).
@@ -33,6 +28,13 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
     aussi les pistes ajoutées ; en cours, la demande est refusée (« Déjà dans la file ») ; terminé
     (ou en échec, ou annulé), il est remis en attente et ne télécharge que les pistes nouvellement
     demandées, dans le même dossier. « Relancer » reprend toute la sélection cumulée.
+  - Les pistes déjà téléchargées portent la mention « Déjà téléchargé » sous leur titre et sont
+    décochées à l'ouverture ; si toutes le sont, rien n'est coché et « Tout cocher » reste
+    disponible. La marque vient de la file du compte, pas du disque : les pistes réellement
+    obtenues par un élément album ou piste (fichier écrit, ou déjà présent avec « Ignorer le
+    téléchargement » pour les fichiers en double). Elles restent marquées après « Relancer » ou une
+    nouvelle demande ; une piste en échec n'est pas marquée. Liste ouverte, la mention suit la file
+    à chaque piste terminée, mais les cases ne changent pas.
 - **Journal de téléchargement conservé d'un redémarrage à l'autre** : chaque compte retrouve son
   journal après un redémarrage du conteneur ou une mise à jour de l'image, mêmes lignes dans le même
   ordre. Il est enregistré dans `/config/logs/<identifiant du compte>.jsonl`, un fichier par compte,
