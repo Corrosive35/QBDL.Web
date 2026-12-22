@@ -12,8 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Choosing an album's tracks from Search**: a "Tracks" button on each album card opens its track
   list (number, disc when the album has several, title, duration, quality when known), loaded only
-  when opened. Every track is checked; "Check all" / "Uncheck all" and "Download selection" queue
-  the album with the checked tracks only. With every track checked, it is a regular full album.
+  when opened. Tracks not downloaded yet are checked; "Check all" / "Uncheck all" and "Download
+  selection" queue the album with the checked tracks only. With every track checked, it is a
+  regular full album.
+  - Tracks already downloaded show "Already downloaded" under their title and start unchecked; when
+    every track already is, nothing is checked and "Check all" stays available. The mark comes from
+    the account's queue, not from the disk: the tracks actually obtained by an album item or a
+    single-track item (file written, or already there with "Skip the download" for duplicate
+    files). They stay marked after "Retry" or a new request; a failed track is not marked. While the
+    list is open, the mark follows the queue as each track finishes, but the checkboxes do not
+    change.
   - The selection keeps the album's behavior: same folders, templates, cover, tags and goodies
     (booklets), and each file keeps its real track number (tracks 3 and 7 give 03 and 07).
   - The queue shows "3 tracks of 12" under the title of a partial album.
@@ -30,8 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account deletes it.
 - **Download queue kept across restarts**: each account finds its whole queue again after a
   container restart or an image update: pending, done, failed and cancelled items, in the same
-  order, with their status, error, dates, title, subtitle, cover and track selection. Live progress
-  (percentage, speed) is not kept.
+  order, with their status, error, dates, title, subtitle, cover, track selection and tracks
+  already obtained. Live progress (percentage, speed) is not kept.
   - An item that was running when the container stopped goes back to pending and starts over. The
     queue resumes on its own at startup as soon as pending items remain, unless downloads are
     blocked for lack of a subscription.

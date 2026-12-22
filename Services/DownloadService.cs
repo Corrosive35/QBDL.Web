@@ -44,6 +44,16 @@ public class QueueItem
     /// passage et par « Relancer ». Mêmes règles de modification que TrackIds.</summary>
     public IReadOnlyList<int>? PendingTrackIds { get; set; }
 
+    /// <summary>Album ou piste seule : pistes acquises, cumulées d'un passage à l'autre. Une piste
+    /// compte dès que son fichier est écrit, ou qu'il existait déjà en mode « ignorer » ; une piste
+    /// en échec n'y entre pas. Gardée par « Relancer » et par une nouvelle demande, puisque les
+    /// fichiers restent sur le disque. Porte la marque « Déjà téléchargé » de la liste des pistes
+    /// (<see cref="DownloadService.DoneTracksOf"/>). Vide pour un élément qui n'a encore rien acquis ;
+    /// null pour un album entier terminé repris d'un fichier antérieur à ce champ (toutes ses pistes,
+    /// voir QueueFileEntry), et pour les autres sortes d'éléments. Jamais modifiée en place :
+    /// remplacée d'un bloc, sous le verrou du service, par le worker pendant le passage.</summary>
+    public IReadOnlyList<int>? DoneTrackIds { get; set; }
+
     /// <summary>Nombre de pistes de l'album au moment de la sélection, pour « 3 pistes sur 12 ».
     /// 0 pour l'album entier.</summary>
     public int TrackTotal { get; set; }
@@ -171,9 +181,10 @@ public class DownloadService
     /// du propriétaire : chaque page ne se redessine que pour le sien.</summary>
     public event Action<string?>? OnProgressChanged;
 
-    /// <summary>Basse fréquence (ajout, fin, réordonnancement), jamais étranglé : c'est lui qu'écoutent
-    /// la pastille et le grisage des boutons, pas OnProgressChanged. Identifiant du propriétaire, ou
-    /// null pour un changement qui concerne tout le monde (levée du blocage d'abonnement).</summary>
+    /// <summary>Basse fréquence (ajout, fin, réordonnancement, piste acquise), jamais étranglé : c'est
+    /// lui qu'écoutent la pastille, le grisage des boutons et les marques de la Recherche, pas
+    /// OnProgressChanged. Identifiant du propriétaire, ou null pour un changement qui concerne tout le
+    /// monde (levée du blocage d'abonnement).</summary>
     public event Action<string?>? OnQueueChanged;
 
     private static readonly Regex QobuzStoreLinkRegex = new(
@@ -439,6 +450,45 @@ public class DownloadService
         lock (_gate) return _doneUrls.Contains(Key(ownerId, canonical));
     }
 
+    /// <summary>
+    /// Pistes de cet album déjà acquises par ce compte, parmi <paramref name="trackIds"/> (celles de sa
+    /// liste dans la Recherche) : par l'élément de l'album, ou par un élément « piste » à part. Tiré de
+    /// la file seule, pas du disque : un fichier effacé depuis reste compté, un fichier posé à la main
+    /// ne l'est pas, et un élément retiré de la file n'est plus compté.
+    /// </summary>
+    public IReadOnlySet<int> DoneTracksOf(string ownerId, string albumId, IReadOnlyCollection<int> trackIds)
+    {
+        var done = new HashSet<int>();
+        if (trackIds.Count == 0) return done;
+        var wanted = trackIds.ToHashSet();
+
+        lock (_gate)
+        {
+            foreach (var it in _queue)
+            {
+                if (it.OwnerId != ownerId) continue;
+
+                IReadOnlyList<int>? acquired;
+                if (it.Kind == "album" && string.Equals(it.RefId, albumId, StringComparison.OrdinalIgnoreCase))
+                {
+                    // null : album entier terminé, repris d'un fichier antérieur (voir DoneTrackIds).
+                    if (it.DoneTrackIds == null) return wanted;
+                    acquired = it.DoneTrackIds;
+                }
+                else if (it.Kind == "track")
+                {
+                    acquired = it.DoneTrackIds;
+                }
+                else continue;
+
+                if (acquired == null) continue;
+                foreach (var id in acquired)
+                    if (wanted.Contains(id)) done.Add(id);
+            }
+        }
+        return done;
+    }
+
     private static string Key(string ownerId, string url) => $"{ownerId}|{url}";
 
     // ─── Analyse d'URL ───
@@ -581,7 +631,9 @@ public class DownloadService
                     SubLabel = subLabel,
                     Thumbnail = thumbnail,
                     TrackIds = selection,
-                    TrackTotal = selectionTotal
+                    TrackTotal = selectionTotal,
+                    // Vide plutôt que null : null désigne un album entier repris d'un fichier antérieur.
+                    DoneTrackIds = kind is "album" or "track" ? Array.Empty<int>() : null
                 });
                 ReindexLocked(ownerId);
                 result = EnqueueResult.Added;
@@ -738,7 +790,8 @@ public class DownloadService
             {
                 item.Status = QueueItemStatus.Pending;
                 item.Error = null;
-                // Toute la sélection cumulée, pas seulement les pistes du dernier passage.
+                // Toute la sélection cumulée, pas seulement les pistes du dernier passage. Les pistes
+                // déjà acquises (DoneTrackIds) restent marquées : leurs fichiers sont sur le disque.
                 item.PendingTrackIds = null;
                 item.StartedAt = null;
                 item.FinishedAt = null;
@@ -1143,11 +1196,12 @@ public class DownloadService
             {
                 case "album":
                     // Lu après le passage en cours : Enqueue ne touche plus la sélection à partir de là.
-                    // Pistes de ce passage, à défaut toute la sélection cumulée.
-                    await DownloadAlbumAsync(run, item.RefId, item.PendingTrackIds ?? item.TrackIds);
+                    // Pistes de ce passage, à défaut toute la sélection cumulée. Les pistes acquises
+                    // sont retenues dans l'élément au fil du passage.
+                    await DownloadAlbumAsync(run, item.RefId, item.PendingTrackIds ?? item.TrackIds, item);
                     break;
                 case "track":
-                    await DownloadSingleTrackAsync(run, item.RefId);
+                    await DownloadSingleTrackAsync(run, item.RefId, item);
                     break;
                 case "playlist":
                     await DownloadPlaylistAsync(run, item.RefId);
@@ -1220,7 +1274,10 @@ public class DownloadService
     /// <param name="only">Pistes cochées dans la Recherche, null pour toutes. Les autres sont ignorées ;
     /// dossiers, modèles, pochette, tags et bonus restent ceux de l'album, et chaque fichier garde
     /// son vrai numéro de piste.</param>
-    private async Task DownloadAlbumAsync(ItemRun run, string albumId, IReadOnlyCollection<int>? only = null)
+    /// <param name="record">Élément « album » de la file, qui retient les pistes acquises ; null quand
+    /// l'album fait partie d'une discographie, d'un label ou des favoris.</param>
+    private async Task DownloadAlbumAsync(ItemRun run, string albumId, IReadOnlyCollection<int>? only = null,
+        QueueItem? record = null)
     {
         var album = await _api.GetAlbumFullAsync(albumId);
         run.Progress.CurrentAlbum = album;
@@ -1275,6 +1332,9 @@ public class DownloadService
                 if (!trackInfo.Streamable && s.StreamableCheck) { Log(run, run.L.T("log.trackNotStreamable", track.TrackNumber)); continue; }
 
                 await DownloadTrackToFileAsync(run, "album", album, trackInfo, downloadPath, null);
+                // Retour normal : fichier écrit, ou déjà présent en mode « ignorer ». Une piste en
+                // échec lève, n'est pas retenue, et l'album continue avec la suivante.
+                RecordTrackDone(record, track.Id);
             }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
@@ -1295,7 +1355,9 @@ public class DownloadService
 
     // ─── Single Track ───
 
-    private async Task DownloadSingleTrackAsync(ItemRun run, string trackId)
+    /// <param name="record">Élément « piste » de la file, qui retient la piste une fois acquise ; null
+    /// pour les pistes favorites.</param>
+    private async Task DownloadSingleTrackAsync(ItemRun run, string trackId, QueueItem? record = null)
     {
         var track = await _api.GetTrackAsync(trackId);
         if (track == null) { Log(run, run.L["log.trackNotFound"]); return; }
@@ -1313,7 +1375,27 @@ public class DownloadService
 
         await DownloadArtworkAsync(run, downloadPath, album);
         await DownloadTrackToFileAsync(run, "track", album, track, downloadPath, null);
+        RecordTrackDone(record, track.Id);
         DeleteTempArtwork(run);
+    }
+
+    /// <summary>
+    /// Retient une piste acquise pendant le passage de cet élément, aussitôt, sans attendre la fin du
+    /// passage : un arrêt ou une annulation en cours d'album ne perd pas les pistes déjà là, et la
+    /// liste des pistes ouverte dans la Recherche les marque au fur et à mesure.
+    /// </summary>
+    private void RecordTrackDone(QueueItem? item, int trackId)
+    {
+        if (item == null) return;
+        lock (_gate)
+        {
+            var done = item.DoneTrackIds;
+            // null : album entier déjà acquis (repris d'un fichier antérieur), rien à ajouter.
+            if (done == null || done.Contains(trackId)) return;
+            item.DoneTrackIds = done.Append(trackId).ToList();
+            MarkQueueDirtyLocked(item.OwnerId);
+        }
+        RaiseQueueChanged(item.OwnerId);
     }
 
     // ─── Playlist ───

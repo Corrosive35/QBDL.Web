@@ -1315,6 +1315,8 @@ select {
 .alb-tracks-list .alb-track:last-child { border-bottom: none; }
 .alb-track-num { flex: none; min-width: 2ch; color: var(--t2-texte-2); font-variant-numeric: tabular-nums; }
 .alb-track-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* « Déjà téléchargé », sous le titre : discrète, comme sur les cartes d'album (.r-etat). */
+.alb-track-etat { display: block; font-size: var(--t2-taille-2); }
 .alb-track-meta {
     flex: none;
     display: flex;

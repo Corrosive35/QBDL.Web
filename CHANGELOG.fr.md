@@ -13,9 +13,17 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 - **Choix des pistes d'un album depuis la Recherche** : un bouton « Pistes » sur chaque carte
   d'album déplie sa liste de pistes (numéro, disque quand l'album en compte plusieurs, titre, durée,
-  qualité quand elle est connue), chargée seulement à l'ouverture. Toutes les pistes sont cochées ;
-  « Tout cocher » / « Tout décocher » et « Télécharger la sélection » ajoutent l'album à la file
-  avec les seules pistes cochées. Toutes cochées, c'est un album complet ordinaire.
+  qualité quand elle est connue), chargée seulement à l'ouverture. Les pistes pas encore
+  téléchargées sont cochées ; « Tout cocher » / « Tout décocher » et « Télécharger la sélection »
+  ajoutent l'album à la file avec les seules pistes cochées. Toutes cochées, c'est un album complet
+  ordinaire.
+  - Les pistes déjà téléchargées portent la mention « Déjà téléchargé » sous leur titre et sont
+    décochées à l'ouverture ; si toutes le sont, rien n'est coché et « Tout cocher » reste
+    disponible. La marque vient de la file du compte, pas du disque : les pistes réellement
+    obtenues par un élément album ou piste (fichier écrit, ou déjà présent avec « Ignorer le
+    téléchargement » pour les fichiers en double). Elles restent marquées après « Relancer » ou une
+    nouvelle demande ; une piste en échec n'est pas marquée. Liste ouverte, la mention suit la file
+    à chaque piste terminée, mais les cases ne changent pas.
   - La sélection garde le comportement d'un album : mêmes dossiers, modèles, pochette, tags et
     bonus (livrets), et chaque fichier garde son vrai numéro de piste (les pistes 3 et 7 donnent 03
     et 07).
@@ -34,8 +42,8 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **File d'attente conservée d'un redémarrage à l'autre** : chaque compte retrouve toute sa file
   après un redémarrage du conteneur ou une mise à jour de l'image : éléments en attente, terminés,
   en échec et annulés, dans le même ordre, avec leur état, leur erreur, leurs dates, leur titre,
-  leur sous-titre, leur pochette et leur sélection de pistes. La progression en direct
-  (pourcentage, vitesse) n'est pas conservée.
+  leur sous-titre, leur pochette, leur sélection de pistes et les pistes déjà obtenues. La
+  progression en direct (pourcentage, vitesse) n'est pas conservée.
   - Un élément en cours à l'arrêt du conteneur repasse en attente et reprend depuis le début. La
     file reprend toute seule au démarrage s'il reste des éléments en attente, sauf si les
     téléchargements sont bloqués faute d'abonnement.

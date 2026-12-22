@@ -246,6 +246,10 @@
     private bool _loadingTracks;
     private bool _tracksError;
     private HashSet<int> _checkedTracks = new();
+    // Pistes de l'album ouvert déjà téléchargées (DownloadService.DoneTracksOf) : relues à l'ouverture
+    // et à chaque changement de la file, pas à chaque rendu.
+    private IReadOnlySet<int> _doneTracks = NoTracks;
+    private static readonly IReadOnlySet<int> NoTracks = new HashSet<int>();
     private int _tracksGen;               // une réponse arrivée après un autre clic est ignorée
     private HashSet<string> _selectedAlbums = new();
     private HashSet<int> _selectedTracks = new();
@@ -346,7 +350,10 @@
 
     // Pistes d'un album, sur toute la largeur de la grille, juste sous la rangée de sa carte
     // (grid-auto-flow: dense dans app.css : les cartes suivantes de la même rangée restent en place).
-    // Tout est coché à l'ouverture : télécharger sans rien décocher revient à l'album entier.
+    // À l'ouverture, seules les pistes pas encore téléchargées sont cochées : si aucune ne l'est
+    // encore, télécharger sans rien décocher revient à l'album entier. Les autres portent la mention
+    // « Déjà téléchargé », dans le libellé de la case pour être lue avec elle. Cette mention suit la
+    // file tant que la liste est ouverte ; les cases, elles, ne bougent plus après l'ouverture.
     private RenderFragment TracksPanel(QobuzAlbum album)
     {
         var title = album.Title + (album.Version != null ? $" ({album.Version})" : "");
@@ -389,7 +396,16 @@
                             <label class="setting-item alb-track" @key="trackId">
                                 <input type="checkbox" checked="@(_checkedTracks.Contains(trackId))" @onchange="() => ToggleChecked(trackId)" />
                                 <span class="alb-track-num">@track.TrackNumber.ToString("00")</span>
-                                <span class="alb-track-title">@trackTitle</span>
+                                <span class="alb-track-title">
+                                    @trackTitle
+                                    @if (_doneTracks.Contains(trackId))
+                                    {
+                                        @* L'espace sépare titre et mention à la lecture ; à l'écran, la
+                                           mention passe à la ligne. *@
+                                        @(" ")
+                                        <span class="r-etat alb-track-etat">@Loc["queue.doneMark"]</span>
+                                    }
+                                </span>
                                 <span class="alb-track-meta">
                                     <span>@Duration(track.Duration)</span>
                                     @if (track.MaximumBitDepth > 0)
@@ -467,7 +483,17 @@
     // Seule sa propre file grise ou coche les boutons : ignorer celles des autres.
     private void OnQueueChanged(string? ownerId)
     {
-        if (ownerId == null || ownerId == _me) InvokeAsync(StateHasChanged);
+        if (ownerId == null || ownerId == _me) InvokeAsync(() => { RefreshDoneTracks(); StateHasChanged(); });
+    }
+
+    // Sur le circuit (ouverture de la liste, ou OnQueueChanged via InvokeAsync), comme tout ce qui lit
+    // _tracksAlbum.
+    private void RefreshDoneTracks()
+    {
+        var items = _tracksAlbum?.Tracks?.Items;
+        _doneTracks = _tracksAlbum != null && items is { Count: > 0 }
+            ? Download.DoneTracksOf(_me, _tracksAlbum.Id, items.Select(t => t.Id).ToList())
+            : NoTracks;
     }
 
     public override void Dispose()
@@ -529,6 +555,7 @@
         _tracksAlbum = null;
         _tracksError = false;
         _checkedTracks = new();
+        _doneTracks = NoTracks;
         _loadingTracks = true;
         StateHasChanged();
 
@@ -540,7 +567,10 @@
         if (gen != _tracksGen) return;   // fermé, ou un autre album ouvert entre-temps
         _tracksAlbum = full;
         _tracksError = failed;
-        _checkedTracks = new(full?.Tracks?.Items.Select(t => t.Id) ?? Enumerable.Empty<int>());
+        RefreshDoneTracks();
+        // Fixées ici seulement : une piste qui finit de se télécharger, liste ouverte, prend sa mention
+        // mais garde sa case telle quelle.
+        _checkedTracks = new(full?.Tracks?.Items.Select(t => t.Id).Where(id => !_doneTracks.Contains(id)) ?? Enumerable.Empty<int>());
         _loadingTracks = false;
     }
 
@@ -552,6 +582,7 @@
         _tracksError = false;
         _loadingTracks = false;
         _checkedTracks = new();
+        _doneTracks = NoTracks;
     }
 
     private void ToggleChecked(int trackId)
@@ -566,7 +597,7 @@
     }
 
     // Toutes cochées : un album ordinaire, comme le bouton Télécharger de la carte. Sinon, seules les
-    // pistes cochées partent, et un album déjà en attente prend cette nouvelle sélection.
+    // pistes cochées partent, et un album déjà dans la file les ajoute à sa sélection.
     private void QueueCheckedTracks(QobuzAlbum album)
     {
         var items = _tracksAlbum?.Id == album.Id ? _tracksAlbum.Tracks?.Items : null;

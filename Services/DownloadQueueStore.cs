@@ -22,6 +22,8 @@ public sealed class QueueFileEntry
     public int TrackTotal { get; set; }
     /// <summary>Ajoutée après la première version du format : absente des fichiers plus anciens.</summary>
     public List<int>? PendingTrackIds { get; set; }
+    /// <summary>Ajoutée ensuite, elle aussi : absente, elle est déduite de l'état (voir ToItem).</summary>
+    public List<int>? DoneTrackIds { get; set; }
     public string Status { get; set; } = "";
     public string? Error { get; set; }
     public DateTime EnqueuedAt { get; set; }
@@ -42,6 +44,7 @@ public sealed class QueueFileEntry
         TrackIds = item.TrackIds?.ToList(),
         TrackTotal = item.TrackTotal,
         PendingTrackIds = item.PendingTrackIds?.ToList(),
+        DoneTrackIds = item.DoneTrackIds?.ToList(),
         Status = item.Status.ToString(),
         Error = item.Error,
         EnqueuedAt = item.EnqueuedAt,
@@ -64,6 +67,23 @@ public sealed class QueueFileEntry
         var selection = Kind == "album" && TrackIds is { Count: > 0 } ? TrackIds.Distinct().ToList() : null;
         var pending = Kind == "album" && PendingTrackIds is { Count: > 0 } ? PendingTrackIds.Distinct().ToList() : null;
 
+        // Pistes acquises : un album ou une piste seule seulement. Absentes d'une entrée enregistrée
+        // avant ce champ, elles sont déduites de l'état : un album terminé vaut sa sélection, ou
+        // toutes ses pistes (null) sans sélection ; une piste seule terminée vaut elle-même ; un
+        // élément en attente, en échec ou annulé ne vaut rien.
+        IReadOnlyList<int>? done = null;
+        if (Kind is "album" or "track")
+        {
+            if (DoneTrackIds != null)
+                done = DoneTrackIds.Distinct().ToList();
+            else if (status != QueueItemStatus.Completed)
+                done = Array.Empty<int>();
+            else if (Kind == "album")
+                done = selection?.ToList();
+            else
+                done = int.TryParse(RefId, out var trackId) ? new[] { trackId } : Array.Empty<int>();
+        }
+
         return new QueueItem
         {
             Id = Id,
@@ -77,6 +97,7 @@ public sealed class QueueFileEntry
             TrackIds = selection,
             TrackTotal = selection == null ? 0 : TrackTotal,
             PendingTrackIds = pending,
+            DoneTrackIds = done,
             Status = status,
             Error = Error,
             EnqueuedAt = EnqueuedAt == default ? DateTime.UtcNow : EnqueuedAt,
