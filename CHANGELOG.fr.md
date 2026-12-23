@@ -10,6 +10,13 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+- **Pochettes du fond en couleur** : le mur de pochettes derrière les pages Téléchargement et
+  Recherche n'est plus en noir et blanc et se devine un peu mieux (opacité plus forte, flou plus
+  léger, réglables par deux jetons en tête de `app.css`). Les pastilles d'état de la file reçoivent
+  leur propre fond sombre, sous le verre d'« En attente » et de « Terminé » : leurs couleurs
+  gardent un contraste AA quelles que soient les pochettes.
+
 ## [1.11.0] - 2026-12-22
 
 ### Added

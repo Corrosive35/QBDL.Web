@@ -69,10 +69,19 @@
     --t2-survol: rgba(255, 255, 255, .06);     /* survol d'une ligne, ligne dépliée */
     --t2-console: rgba(8, 9, 14, .55);         /* journal, sous le texte à chasse fixe */
     --t2-piste: rgba(255, 255, 255, .24);      /* fond d'une barre de progression */
+    /* Mur de pochettes du fond (.fsm-mur), en couleur. Contrastes du pire cas : pochette blanche,
+       hors voile, sur un sillon. Jusqu'à une opacité de .22, tout le texte garde AA (4,5:1). Au-delà
+       passent dessous : le texte indicatif des champs et les lignes estompées de la file, puis vers
+       .30 le texte secondaire sur verre, vers .31 le texte blanc sur verre survolé, vers .42 le texte
+       blanc sur le fond nu. Les pastilles de la file ont leur propre fond (--t2-etat-fond). */
+    --t2-mur-opacite: .22;
+    --t2-mur-flou: 12px;                       /* plus faible, les pochettes se reconnaissent mieux */
     /* États de la file : la couleur double la forme des pastilles (plein, pointillé, verre, contour,
-       barré), sans la remplacer, pour qui ne distingue pas les teintes. Teintes claires : leur texte
-       garde un contraste AA (au moins 5:1) jusque sur le fond le plus clair que donne le mur de
-       pochettes, environ #393A3E verre compris. L'orange est un fond, sous --t2-action-texte (9,7:1). */
+       barré), sans la remplacer, pour qui ne distingue pas les teintes. Teintes claires, sur leur
+       propre fond sombre (--t2-etat-fond, sous le verre d'« en attente » et de « terminé ») : leur
+       texte garde un contraste AA d'au moins 5:1 sur le mur en couleur, pochette blanche comprise,
+       jusqu'à une opacité du mur de .49. L'orange est un fond, sous --t2-action-texte (9,7:1). */
+    --t2-etat-fond: rgba(8, 9, 14, .62);       /* fond propre des pastilles claires */
     --t2-etat-cours: #FF9F43;                  /* en cours : orange, fond plein */
     --t2-etat-attente: #8FD0FF;                /* en attente : bleu clair */
     --t2-etat-termine: #6EE7A0;                /* terminé : vert */
@@ -170,8 +179,8 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     display: grid;
     grid-template-columns: repeat(8, minmax(0, 1fr));
     align-content: start;
-    filter: grayscale(1) blur(14px);
-    opacity: .16;
+    filter: blur(var(--t2-mur-flou));
+    opacity: var(--t2-mur-opacite);
     transform: rotate(-8deg);
 }
 
@@ -1393,6 +1402,10 @@ select {
 .qrow .bdg.ok { color: var(--t2-etat-termine); }
 .qrow .bdg.ko { color: var(--t2-etat-echec); box-shadow: inset 0 0 0 1.5px currentColor; }
 .qrow .bdg.ann { color: var(--t2-etat-annule); }
+/* Fond sombre propre des pastilles claires : leur contraste ne dépend plus des pochettes du mur.
+   En attente et terminé gardent leur verre, posé dessus. */
+.qrow .bdg:not(.run) { background-color: var(--t2-etat-fond); }
+.qrow .bdg:is(.pen, .ok) { background-image: linear-gradient(var(--t2-verre), var(--t2-verre)); }
 
 /* En-tête de section : titre, compteur, liens d'action à droite. Le titre réserve la hauteur d'un
    lien d'action (44px) : l'en-tête ne bouge pas quand les liens apparaissent. */

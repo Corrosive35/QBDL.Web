@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Background covers in color**: the wall of covers behind the Downloads and Search pages is no
+  longer black and white and shows a little more (higher opacity, lighter blur, set by two tokens
+  at the top of `app.css`). Queue status badges get their own dark background, under the glass of
+  "Pending" and "Done": their colors keep an AA contrast whatever the covers.
+
 ## [1.11.0] - 2026-12-22
 
 ### Added

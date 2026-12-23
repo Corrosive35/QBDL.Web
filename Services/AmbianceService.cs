@@ -2,7 +2,7 @@ namespace QBDL.Web.Services;
 
 /// <summary>
 /// Pochettes du mur du fond (MainLayout.razor), propres à chaque circuit : chaque page fournit
-/// les siennes (SetCovers) et les retire en partant (Clear). Le CSS les grise et les floute.
+/// les siennes (SetCovers) et les retire en partant (Clear). Le CSS les floute et les estompe.
 /// </summary>
 public sealed class AmbianceService
 {
