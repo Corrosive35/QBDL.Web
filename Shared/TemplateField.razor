@@ -6,12 +6,16 @@
    texte %…% : pas de contenteditable, dont le curseur, la sélection et l'annulation varient d'un
    navigateur à l'autre.
    Le champ texte reste toujours dans la page, transparent et par-dessus les étiquettes au repos :
-   le toucher l'active directement, et le clavier du téléphone s'ouvre sans attendre le serveur. *@
+   le toucher l'active directement, et le clavier du téléphone s'ouvre sans attendre le serveur.
+   Brouillon lié par @bind (à chaque frappe) : le rendu sait alors que le navigateur a déjà la
+   valeur et ne la renvoie pas. Une valeur renvoyée arriverait en retard sur une connexion lente,
+   effacerait la dernière lettre tapée et ferait sauter le curseur. *@
 <div class="form-group tpl-champ">
     <label for="@_id">@Label</label>
     <div class="tpl-boite @(_editing ? "edition" : null)" @onfocusin="FocusIn" @onfocusout="FocusOut">
-        <input type="text" id="@_id" class="tpl-saisie" @ref="_input" value="@_draft"
-               @onfocus="Edit" @oninput="OnInput" @onchange="OnChange"
+        <input type="text" id="@_id" class="tpl-saisie" @ref="_input"
+               @bind="_draft" @bind:event="oninput" @bind:after="DraftAfter"
+               @onfocus="Edit" @onchange="OnChange"
                spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" />
         @if (!_editing)
         {
@@ -145,11 +149,7 @@
         catch (JSDisconnectedException) { /* circuit fermé pendant le rendu */ }
     }
 
-    private async Task OnInput(ChangeEventArgs e)
-    {
-        _draft = e.Value?.ToString() ?? "";
-        await DraftChanged.InvokeAsync(_draft);
-    }
+    private Task DraftAfter() => DraftChanged.InvokeAsync(_draft);
 
     private async Task OnChange(ChangeEventArgs e)
     {

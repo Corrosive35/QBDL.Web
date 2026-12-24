@@ -46,7 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it at the cursor, where it used to be copied. Parental-advisory variants keep their technical
   name, and an unknown `%Word%` stays plain text. Fields are named after what they produce (Artist
   folder, Track file…).
-  - An example at the bottom of the section follows typing, without saving at each key. It uses
+  - An example at the bottom of the section follows typing, without saving at each key; on a phone,
+    while a template is being edited, it moves right below that field, above the keyboard. It uses
     the account's latest finished album, read once when the section opens (4 seconds at most), or
     a made-up album, said as such, when there is none or Qobuz cannot be reached; while the
     compilation, playlist or disc template is being edited, a made-up case shows it. The example

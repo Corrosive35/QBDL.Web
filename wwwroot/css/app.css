@@ -97,7 +97,6 @@
 
     /* Coquille. --tabbar-space : hauteur réservée à la barre d'onglets mobile (0 au bureau et
        clavier ouvert), pour les éléments fixés en bas : barre de sélection, notifications. */
-    --sidebar-width: 260px;
     --tabbar-space: 0px;
 }
 
@@ -113,6 +112,10 @@
     --t2-taille-texte: calc(14px * var(--t2-facteur));     /* texte courant */
     --t2-taille-2: calc(13px * var(--t2-facteur));         /* secondaire, capsules */
     --t2-taille-cap: calc(11.5px * var(--t2-facteur));     /* libellés en capitales (11 sur mobile) */
+    /* Barre latérale : 260 px au facteur 1, puis assez pour « Téléchargement » et un compteur à
+       trois chiffres, qui grandissent avec le texte (mesuré en Space Grotesk : 259 px au facteur
+       1, 275 à 1.12, 292 à 1.25). */
+    --sidebar-width: calc(260px + 140px * (var(--t2-facteur) - 1));
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1766,7 +1769,9 @@ select {
     padding: 0 16px;
     border-radius: 16px;
     color: var(--t2-texte-2);
-    font: 500 var(--t2-taille-texte) var(--t2-texte-police);
+    /* 15 px au bureau, 16 px sur téléphone (plus bas) : la liste des rubriques est la porte
+       d'entrée de la page, plus grande que le texte courant. */
+    font: 500 calc(15px * var(--t2-facteur)) var(--t2-texte-police);
     text-decoration: none;
     transition: background .15s, color .15s;
 }
@@ -1786,6 +1791,16 @@ select {
 .reglages-retour { display: none; }
 
 .reglages-rubrique { grid-area: rubrique; min-width: 0; }
+
+/* Libellés des champs d'une rubrique : en casse normale et à la taille du texte courant, plutôt
+   qu'en petites capitales espacées, plus difficiles à lire. Les autres pages gardent le style
+   commun des .form-group. */
+.reglages-rubrique .form-group > label {
+    font: 600 var(--t2-taille-texte)/1.3 var(--t2-texte-police);
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--t2-texte);
+}
 
 .reglages-rubrique-titre {
     margin-bottom: 20px;
@@ -1845,6 +1860,7 @@ select {
         border-radius: 0;
         border-bottom: 1px solid var(--t2-filet);
         color: var(--t2-texte);
+        font-size: calc(16px * var(--t2-facteur));
     }
 
     .reglages-lien.active { background: none; font-weight: 500; }
@@ -1896,7 +1912,10 @@ select {
     line-height: 1.5;
 }
 
-.tpl-champs .form-group { margin-bottom: 20px; }
+/* Champs et exemple en colonne flexible : l'exemple peut ainsi changer de place sur téléphone
+   (voir plus bas). Écart porté par gap, les marges ne fusionnant pas entre éléments flexibles. */
+.tpl-champs { display: flex; flex-direction: column; gap: 20px; }
+.tpl-champs .form-group { margin-bottom: 0; }
 
 .tpl-boite { position: relative; }
 
@@ -1987,11 +2006,18 @@ select {
 /* Exemple : arbre en chasse fixe, noms produits par les modèles en vert, séparateurs et
    extensions en blanc. Défilement horizontal plutôt qu'un retour à la ligne qui casserait l'arbre. */
 .tpl-exemple {
-    margin-top: 28px;
+    margin-block: 8px;
     padding: 20px 22px;
     border-radius: 18px;
     background: var(--t2-console);
     box-shadow: inset 0 0 0 1px var(--t2-filet);
+}
+
+/* Téléphone, pendant une saisie : l'exemple suit le champ en cours, sinon il resterait sous les
+   sept champs, caché par le clavier. Champs aux rangs pairs, exemple au rang impair qui suit. */
+@media (max-width: 768px) {
+    .tpl-champs:has(.tpl-boite.edition) > .tpl-place { order: var(--tpl-ordre); }
+    .tpl-champs:has(.tpl-boite.edition) > .tpl-exemple { order: var(--tpl-exemple-ordre); }
 }
 
 .tpl-exemple-titre { margin-bottom: 12px; font: 600 var(--t2-taille-texte)/1.3 var(--t2-texte-police); }
@@ -2097,6 +2123,7 @@ select {
     color: var(--t2-texte);
     cursor: pointer;
     font: 500 var(--t2-taille-texte)/1.2 var(--t2-texte-police);
+    white-space: nowrap;
     transition: background .15s, color .15s;
 }
 
@@ -2129,8 +2156,11 @@ select {
 
 @media (max-width: 768px) {
     .app-fonds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Parts selon le libellé et non égales : à 360 px de large et en « Très grande », « Normale,
+       Grande, Très grande » demandent 319 px sur 332 et tiennent sur une ligne ; trois parts égales
+       couperaient « Très grande ». Plus étroit encore, les segments passent à la ligne entiers. */
     .app-segments { display: flex; }
-    .app-segment { flex: 1 1 0; padding: 0 10px; }
+    .app-segment { flex: 1 1 auto; padding: 0 12px; }
 }
 
 @media (hover: none) {

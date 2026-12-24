@@ -10,29 +10,38 @@
    enregistrer, et n'écrit rien sur le disque. *@
 <p class="reglages-intro">@Loc["settings.names.intro"]</p>
 
-<div class="tpl-champs">
-    @foreach (var entry in Fields)
+@* L'exemple est dans le même conteneur que les champs : sous 768 px, pendant une saisie, le CSS le
+   place juste après le champ en cours (propriété order), pour qu'il reste visible au-dessus du
+   clavier sans déplacer de nœud. Ailleurs, il reste en bas. *@
+@{
+    var example = BuildExample();
+    var activeIndex = _active is null ? Fields.Length : Array.IndexOf(Fields, _active);
+}
+<div class="tpl-champs" style="--tpl-exemple-ordre: @(2 * activeIndex + 1)">
+    @for (var i = 0; i < Fields.Length; i++)
     {
-        <TemplateField @key="entry.Id" Label="@Loc[entry.LabelKey]" Value="@entry.Get(S)" Common="entry.Common"
-                       ValueChanged="@((string v) => Save(entry, v))"
-                       DraftChanged="@((string v) => _drafts[entry.Id] = v)"
-                       Activated="@(() => _active = entry)" />
-    }
-</div>
-
-@{ var example = BuildExample(); }
-<div class="tpl-exemple">
-    <h5 class="tpl-exemple-titre">@example.Title</h5>
-    @if (example.Lines.Count > 0)
-    {
-        <div class="tpl-arbre">
-            <div>@example.Root</div>
-            @foreach (var line in example.Lines)
-            {
-                <div><span class="tpl-arbre-trait">@line.Prefix</span><span class="tpl-arbre-nom">@line.Name</span>@line.Suffix</div>
-            }
+        var entry = Fields[i];
+        <div class="tpl-place" @key="entry.Id" style="--tpl-ordre: @(2 * i)">
+            <TemplateField Label="@Loc[entry.LabelKey]" Value="@entry.Get(S)" Common="entry.Common"
+                           ValueChanged="@((string v) => Save(entry, v))"
+                           DraftChanged="@((string v) => _drafts[entry.Id] = v)"
+                           Activated="@(() => _active = entry)" />
         </div>
     }
+
+    <div class="tpl-exemple">
+        <h5 class="tpl-exemple-titre">@example.Title</h5>
+        @if (example.Lines.Count > 0)
+        {
+            <div class="tpl-arbre">
+                <div>@example.Root</div>
+                @foreach (var line in example.Lines)
+                {
+                    <div><span class="tpl-arbre-trait">@line.Prefix</span><span class="tpl-arbre-nom">@line.Name</span>@line.Suffix</div>
+                }
+            </div>
+        }
+    </div>
 </div>
 
 @code {
