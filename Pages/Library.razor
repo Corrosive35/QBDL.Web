@@ -2,7 +2,8 @@
 @page "/bibliotheque/{AlbumId}"
 @page "/bibliotheque/playlist/{PlaylistId}"
 @using System.Globalization
-@inject LibraryService Library
+@* « Shelves » et non « Library » : la page s'appelle déjà Library (CS0542). *@
+@inject LibraryService Shelves
 @inject AppGuardService Guard
 @inject QobuzApiService Api
 @inject NavigationManager Nav
@@ -162,8 +163,8 @@
         _me = Guard.UserId;
         if (!Api.IsLoggedIn) { Nav.NavigateTo("/login"); return; }
         _loggedIn = true;
-        Library.Changed += OnLibraryChanged;
-        _entries = Library.Entries(_me);
+        Shelves.Changed += OnLibraryChanged;
+        _entries = Shelves.Entries(_me);
         Recompute();
     }
 
@@ -209,7 +210,7 @@
         if (ownerId != _me) return;
         InvokeAsync(() =>
         {
-            _entries = Library.Entries(_me);
+            _entries = Shelves.Entries(_me);
             Update(keepLimit: true);
             StateHasChanged();
         });
@@ -278,7 +279,7 @@
         }
 
         var culture = CultureInfo.CurrentCulture;
-        foreach (var month in slice.GroupBy(e => { var d = e.LastAt.ToLocalTime(); return (d.Year, d.Month); }))
+        foreach (var month in slice.GroupBy(e => { var d = e.LastAt.ToLocalTime(); return (Year: d.Year, Month: d.Month); }))
         {
             var title = new DateTime(month.Key.Year, month.Key.Month, 1).ToString("MMMM yyyy", culture);
             title = title.Length > 0 ? char.ToUpper(title[0], culture) + title[1..] : title;
@@ -333,7 +334,7 @@
     public override void Dispose()
     {
         base.Dispose();
-        Library.Changed -= OnLibraryChanged;
+        Shelves.Changed -= OnLibraryChanged;
         Ambiance.Clear(this);
     }
 }
