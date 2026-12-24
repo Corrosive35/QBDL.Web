@@ -200,7 +200,12 @@ public sealed class LibraryService
     public void RecordPlaylistTrack(string ownerId, QobuzPlaylist playlist, int trackId)
     {
         if (playlist.Id <= 0) return;
-        Record(ownerId, LibraryEntry.PlaylistKind, playlist.Id.ToString(), trackId, playlist.TracksCount,
+        // Pistes distinctes de la playlist chargée : une piste présente deux fois n'entre qu'une fois
+        // dans TrackIds, alors que tracks_count la compte deux fois ; la playlist resterait
+        // incomplète pour toujours.
+        var items = playlist.Tracks?.Items;
+        var total = items is { Count: > 0 } ? items.Select(t => t.Id).Distinct().Count() : playlist.TracksCount;
+        Record(ownerId, LibraryEntry.PlaylistKind, playlist.Id.ToString(), trackId, total,
             playlist.Name, null,
             NonEmpty(playlist.Images150?.FirstOrDefault()) ?? NonEmpty(playlist.ImageRectangle?.FirstOrDefault()));
     }

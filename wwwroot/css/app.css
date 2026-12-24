@@ -2283,8 +2283,23 @@ select {
 
 @media (max-width: 768px) {
     .biblio-barre { margin: 14px 0 22px; }
-    .biblio-capsule { padding: 0 14px; }
     .biblio-outils { width: 100%; justify-content: space-between; }
+
+    /* Les trois capsules sur une ligne, qui défile si elle déborde, sans barre visible : la
+       première pochette reste haute dans l'écran. Marge négative compensée : le contour de focus
+       (2 + 3 px) n'est pas rogné par le défilement. */
+    .biblio-capsules {
+        flex-wrap: nowrap;
+        width: calc(100% + 10px);
+        margin: -5px;
+        padding: 5px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+
+    .biblio-capsules::-webkit-scrollbar { display: none; }
+    .biblio-capsule { flex: none; padding: 0 14px; }
     .biblio-groupe + .biblio-groupe { margin-top: 32px; }
 }
 
@@ -2315,9 +2330,8 @@ select {
     flex-direction: column;
     width: clamp(480px, 42vw, 720px);
     max-width: 100%;
-    background: rgba(12, 13, 19, .96);
-    -webkit-backdrop-filter: blur(var(--t2-verre-flou));
-    backdrop-filter: blur(var(--t2-verre-flou));
+    /* Opaque : ni le titre ni les onglets de la page ne se devinent sous le texte. */
+    background: #0C0D13;
     box-shadow: inset 1px 0 0 var(--t2-filet), -30px 0 60px -30px rgba(0, 0, 0, .8);
     animation: biblio-glisse .22s ease-out;
 }
@@ -2333,8 +2347,10 @@ select {
     padding: 34px 76px 26px 34px;
 }
 
+/* align-self : en flex, l'étirement à la hauteur du texte l'emporterait sur aspect-ratio. */
 .biblio-panneau-pochette {
     flex: none;
+    align-self: flex-start;
     width: 200px;
     aspect-ratio: 1;
     overflow: hidden;
@@ -2363,7 +2379,9 @@ select {
 }
 
 .biblio-hires {
+    flex: none;
     padding: 4px 8px;
+    white-space: nowrap;
     border-radius: 6px;
     background: var(--t2-verre-fort);
     font: 600 calc(11.5px * var(--t2-facteur))/1 var(--t2-texte-police);
@@ -2380,6 +2398,13 @@ select {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0 34px 24px;
+}
+
+/* Firefox : barre aux couleurs des autres, au lieu de la barre blanche par défaut (même règle que
+   l'arbre d'exemple des Paramètres, réservée à Firefox pour ne pas désactiver ::-webkit-scrollbar
+   dans Chromium). */
+@supports (-moz-appearance: none) {
+    .biblio-panneau-corps { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
 }
 
 .biblio-panneau-pied {
