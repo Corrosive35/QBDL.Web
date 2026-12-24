@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Appearance** (Settings → Appearance), per account: applied at once, present from the first
+  page load, and kept off the sign-in screen, which stays as before.
+  - Background: Plain (no cover wall, no cover loaded), Black and white (the existing wall, still
+    the default), Soft color (opacity .22, blur 12 px) or Vivid color (.32, 5 px). On a colored
+    wall, glass sits on a dark underlay (.10 in soft, .25 in vivid), queue status pills get their
+    own dark backing and field placeholders are fully opaque, so that all text keeps 4.5:1 in the
+    worst case (white cover). Vivid color stops at .32, the highest opacity that holds without a
+    veil over the whole content; in this mode finished queue rows are dimmed to .9 instead of .7.
+  - Text size: Normal, Large or Extra large (×1, ×1.12, ×1.25), without zoom: every font size
+    follows, and so do the heights of badges and pills; tab bar labels keep their size so that
+    "Downloads" still fits.
+  - List display: Comfortable (as before) or Compact, with smaller margins and thumbnails in search
+    results, album track lists and the queue; on touch screens, targets stay at 44 px.
+  - While the section is open, the wall shows the covers of the account's queue, and two example
+    queue rows preview the result.
+
 ### Changed
 - **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality
   and folder, File names, Tags, Artwork, Advanced options, My account), each at its own address

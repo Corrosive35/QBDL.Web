@@ -12,12 +12,16 @@
     var needsSetup = !Users.HasUsers;
     var account = Guard.Account;
     var covers = Ambiance.Covers;
+    // Apparence du compte (Paramètres → Apparence), dès le prérendu. Les écrans de connexion et de
+    // création du premier compte gardent l'apparence par défaut.
+    var background = account != null ? Appearance.BackgroundOf(account) : Appearance.Mono;
 }
 
 @* Fond « Sillon + Mosaïque » (app.css), sous tout le reste. Le mur n'existe que si la page
-   affichée a fourni des pochettes, répétées pour couvrir l'écran. *@
-<div class="fond-sillon-mosaique" aria-hidden="true">
-    @if (covers.Count > 0)
+   affichée a fourni des pochettes, répétées pour couvrir l'écran ; avec le fond uni, il n'est pas
+   rendu du tout et aucune pochette n'est chargée. *@
+<div class="fond-sillon-mosaique @Appearance.BackgroundClass(background)" aria-hidden="true">
+    @if (covers.Count > 0 && background != Appearance.Plain)
     {
         <div class="fsm-mur">
             @for (var i = 0; i < AmbianceService.MaxCovers; i++)
@@ -117,7 +121,7 @@ else if (account == null)
 }
 else
 {
-    <div id="app">
+    <div id="app" class="@Appearance.AppClasses(account)">
         @if (!Api.IsLoggedIn)
         {
             <div class="auth-shell">

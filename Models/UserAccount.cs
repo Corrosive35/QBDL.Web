@@ -1,3 +1,5 @@
+using Newtonsoft.Json;
+
 namespace QBDL.Web.Models;
 
 /// <summary>Un compte de l'application. Tous partagent le même compte Qobuz.</summary>
@@ -12,6 +14,19 @@ public class UserAccount
 
     // "" = pas encore choisie : la langue suit alors le cookie, puis le navigateur.
     public string UiLanguage { get; set; } = "";
+
+    // Apparence (Paramètres → Apparence), propre au compte. Absente de users.json tant qu'elle n'a
+    // pas été choisie ; absente ou inconnue, elle vaut le réglage par défaut (Appearance), qui
+    // reproduit l'affichage d'avant ces réglages. Des chaînes, pour qu'une valeur ajoutée plus tard
+    // n'empêche pas une version antérieure de lire le fichier.
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string? Background { get; set; }
+
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string? TextSize { get; set; }
+
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string? ListDensity { get; set; }
 
     public UserSettings Settings { get; set; } = new();
 }

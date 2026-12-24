@@ -1,0 +1,106 @@
+@inherits LocalizedComponentBase
+@inject AppGuardService Guard
+@inject UserStore Users
+@inject DownloadService Download
+@inject AmbianceService Ambiance
+
+@* Rubrique Apparence : fond, taille du texte et densité des listes, propres au compte. Chaque choix
+   est enregistré aussitôt et appliqué sans attendre (classes de #app dans MainLayout). Le mur du
+   fond montre ici les pochettes de la file du compte, pour juger du fond sur de vraies couleurs ;
+   les vignettes des choix sont dessinées en CSS. *@
+<p class="reglages-intro">@Loc["settings.appearance.intro"]</p>
+
+<div class="reglages-bloc">
+    <h5 class="reglages-bloc-titre" id="apparence-fond">@Loc["settings.appearance.background"]</h5>
+    <div class="app-fonds" role="group" aria-labelledby="apparence-fond">
+        @foreach (var value in Appearance.Backgrounds)
+        {
+            var on = value == Background;
+            <button type="button" class="app-fond @(on ? "on" : null)" aria-pressed='@(on ? "true" : "false")'
+                    @onclick="() => Apply(a => a.Background = value)">
+                <span class="app-vignette @Appearance.BackgroundClass(value)" aria-hidden="true"><i></i><i></i></span>
+                <span class="app-fond-nom">
+                    @if (on)
+                    {
+                        <NavIcon Name="check" />
+                    }
+                    <span>@(Loc[$"settings.appearance.bg.{value}"])</span>
+                </span>
+            </button>
+        }
+    </div>
+</div>
+
+<div class="reglages-bloc">
+    <h5 class="reglages-bloc-titre" id="apparence-taille">@Loc["settings.appearance.textSize"]</h5>
+    <div class="app-segments" role="group" aria-labelledby="apparence-taille">
+        @foreach (var value in Appearance.TextSizes)
+        {
+            var on = value == TextSize;
+            <button type="button" class="app-segment @(on ? "on" : null)" aria-pressed='@(on ? "true" : "false")'
+                    @onclick="() => Apply(a => a.TextSize = value)">@(Loc[$"settings.appearance.size.{value}"])</button>
+        }
+    </div>
+</div>
+
+<div class="reglages-bloc">
+    <h5 class="reglages-bloc-titre" id="apparence-listes">@Loc["settings.appearance.density"]</h5>
+    <div class="app-segments" role="group" aria-labelledby="apparence-listes">
+        @foreach (var value in Appearance.Densities)
+        {
+            var on = value == Density;
+            <button type="button" class="app-segment @(on ? "on" : null)" aria-pressed='@(on ? "true" : "false")'
+                    @onclick="() => Apply(a => a.ListDensity = value)">@(Loc[$"settings.appearance.density.{value}"])</button>
+        }
+    </div>
+</div>
+
+@* Aperçu : deux lignes de file inventées, avec les classes de la page Téléchargement, pour que
+   taille du texte, densité et fond s'y appliquent comme là-bas. *@
+<div class="reglages-bloc">
+    <h5 class="reglages-bloc-titre">@Loc["settings.appearance.preview"]</h5>
+    <div class="app-apercu queue-list">
+        <div class="qrow">
+            <span class="qrow-thumb app-pochette app-pochette-1" aria-hidden="true"></span>
+            <div class="qrow-text">
+                <div class="rt">Lignes de néon</div>
+                <div class="rm">@Loc["queue.kind.album"] &middot; Les Fictifs</div>
+                <span class="bdg pen"><i></i>@Loc["queue.status.pending"]</span>
+            </div>
+        </div>
+        <div class="qrow done">
+            <span class="qrow-thumb app-pochette app-pochette-2" aria-hidden="true"></span>
+            <div class="qrow-text">
+                <div class="rt">Entre les lignes</div>
+                <div class="rm">@Loc["queue.kind.album"] &middot; Quatuor Témoin</div>
+                <span class="bdg ok"><i></i>@Loc["queue.status.done"]</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string Background => Appearance.BackgroundOf(Guard.Account);
+    private string TextSize => Appearance.TextSizeOf(Guard.Account);
+    private string Density => Appearance.DensityOf(Guard.Account);
+
+    protected override void OnInitialized()
+    {
+        // Pochettes de la file du compte (en cours, en attente, puis terminés récents), comme sur
+        // la page Téléchargement ; retirées en quittant la rubrique.
+        var view = Download.QueueViewFor(Guard.UserId, AmbianceService.MaxCovers);
+        Ambiance.SetCovers(this, view.Active.Concat(view.Finished).Select(i => i.Thumbnail));
+    }
+
+    private void Apply(Action<UserAccount> change)
+    {
+        Users.Update(Guard.UserId, change);
+        Ambiance.NotifyAppearanceChanged();
+    }
+
+    public override void Dispose()
+    {
+        Ambiance.Clear(this);
+        base.Dispose();
+    }
+}

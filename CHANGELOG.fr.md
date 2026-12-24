@@ -10,6 +10,25 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+- **Apparence** (Paramètres → Apparence), propre à chaque compte : appliquée aussitôt, présente
+  dès le premier affichage de la page, et sans effet sur l'écran de connexion, qui reste tel quel.
+  - Fond : Uni (pas de mur, aucune pochette chargée), Noir et blanc (le mur actuel, toujours par
+    défaut), Couleur douce (opacité .22, flou 12 px) ou Couleur marquée (.32, 5 px). Sur un mur en
+    couleur, le verre est posé sur une sous-couche sombre (.10 en douce, .25 en marquée), les
+    pastilles d'état de la file reçoivent leur propre fond sombre et le texte indicatif des champs
+    passe à pleine opacité : tout le texte garde 4,5:1 dans le pire cas (pochette blanche). La
+    couleur marquée s'arrête à .32, la plus haute opacité tenable sans voile sur tout le contenu ;
+    les lignes terminées de la file y sont estompées à .9 au lieu de .7.
+  - Taille du texte : Normale, Grande ou Très grande (×1, ×1,12, ×1,25), sans zoom : toutes les
+    tailles de police suivent, ainsi que la hauteur des badges et des pastilles ; les libellés de
+    la barre d'onglets gardent leur taille, pour que « Téléchargement » tienne.
+  - Affichage des listes : Confortable (comme avant) ou Compact, avec marges et vignettes réduites
+    dans les résultats de recherche, les pistes d'un album et la file ; sur écran tactile, les
+    cibles restent à 44 px.
+  - Pendant que la rubrique est ouverte, le mur montre les pochettes de la file du compte, et deux
+    lignes de file d'exemple donnent un aperçu du résultat.
+
 ### Changed
 - **Paramètres en rubriques** : la page Paramètres devient une liste de rubriques (Compte Qobuz,
   Qualité et dossier, Noms des fichiers, Tags, Pochettes, Options avancées, Mon compte), chacune à

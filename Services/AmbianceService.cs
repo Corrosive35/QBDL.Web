@@ -2,7 +2,8 @@ namespace QBDL.Web.Services;
 
 /// <summary>
 /// Pochettes du mur du fond (MainLayout.razor), propres à chaque circuit : chaque page fournit
-/// les siennes (SetCovers) et les retire en partant (Clear). Le CSS les grise et les floute.
+/// les siennes (SetCovers) et les retire en partant (Clear). Le CSS les floute et les estompe, en
+/// gris ou en couleur selon le fond choisi dans Paramètres → Apparence.
 /// </summary>
 public sealed class AmbianceService
 {
@@ -38,6 +39,10 @@ public sealed class AmbianceService
         _covers = covers;
         Changed?.Invoke();
     }
+
+    /// <summary>Apparence du compte modifiée (Paramètres → Apparence) : la mise en page, abonnée à
+    /// Changed, se redessine avec les nouvelles classes sans attendre la navigation suivante.</summary>
+    public void NotifyAppearanceChanged() => Changed?.Invoke();
 
     /// <summary>Retire le mur, seulement si c'est encore celui de cette page.</summary>
     public void Clear(object owner)

@@ -55,24 +55,27 @@
     --t2-titre: 'Space Grotesk', system-ui, sans-serif;
     --t2-texte-police: 'Space Grotesk', system-ui, sans-serif;
     --t2-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    /* Échelle typographique (Space Grotesk) : titres en 600, texte de 400 à 600, jamais plus. */
-    --t2-taille-page: clamp(27px, 1.5vw + 21px, 34px);    /* titre de page */
-    --t2-taille-album: clamp(24px, 1vw + 20px, 30px);     /* titre de la carte « En cours » */
-    --t2-taille-pct: clamp(44px, 2vw + 37px, 56px);       /* grand pourcentage */
-    --t2-taille-section: 20px;                             /* titre de section (File, Journal) */
-    --t2-taille-titre: 15px;                               /* titre de carte ou de ligne (14 sur mobile) */
-    --t2-taille-texte: 14px;                               /* texte courant */
-    --t2-taille-2: 13px;                                   /* secondaire, capsules */
-    --t2-taille-cap: 11.5px;                               /* libellés en capitales (11 sur mobile) */
+    /* Taille du texte du compte (Paramètres → Apparence) : 1, 1.12 ou 1.25, posé sur #app. Toute
+       taille de police en px passe par lui, sauf les libellés de la barre d'onglets. */
+    --t2-facteur: 1;
 
     /* Compléments propres à l'application, dans la même gamme. */
     --t2-survol: rgba(255, 255, 255, .06);     /* survol d'une ligne, ligne dépliée */
     --t2-console: rgba(8, 9, 14, .55);         /* journal, sous le texte à chasse fixe */
     --t2-piste: rgba(255, 255, 255, .24);      /* fond d'une barre de progression */
+    /* Mur de pochettes du fond (.fsm-mur). Valeurs du fond « Noir et blanc », celui par défaut ;
+       les fonds en couleur (.fond-douce, .fond-marquee) les remplacent. */
+    --t2-mur-opacite: .16;
+    --t2-mur-flou: 14px;
+    --t2-mur-gris: 1;
     /* États de la file : la couleur double la forme des pastilles (plein, pointillé, verre, contour,
-       barré), sans la remplacer, pour qui ne distingue pas les teintes. Teintes claires : leur texte
-       garde un contraste AA (au moins 5:1) jusque sur le fond le plus clair que donne le mur de
-       pochettes, environ #393A3E verre compris. L'orange est un fond, sous --t2-action-texte (9,7:1). */
+       barré), sans la remplacer, pour qui ne distingue pas les teintes. Teintes claires : sur le mur
+       gris, leur texte garde un contraste AA (au moins 5:1) jusque sur le fond le plus clair,
+       environ #393A3E verre compris. Sur un mur en couleur, elles reçoivent leur propre fond sombre
+       (--t2-etat-fond, sous le verre d'« en attente » et de « terminé ») : au moins 5:1 encore,
+       pochette blanche comprise, jusqu'à une opacité du mur de .49. L'orange est un fond, sous
+       --t2-action-texte (9,7:1). */
+    --t2-etat-fond: rgba(8, 9, 14, .62);       /* fond propre des pastilles claires, fonds en couleur */
     --t2-etat-cours: #FF9F43;                  /* en cours : orange, fond plein */
     --t2-etat-attente: #8FD0FF;                /* en attente : bleu clair */
     --t2-etat-termine: #6EE7A0;                /* terminé : vert */
@@ -98,6 +101,20 @@
     --tabbar-space: 0px;
 }
 
+/* Échelle typographique (Space Grotesk) : titres en 600, texte de 400 à 600, jamais plus.
+   Multipliée par --t2-facteur. Déclarée aussi sur #app : une variable qui en utilise une autre est
+   calculée là où elle est déclarée, et c'est #app qui porte le facteur du compte. */
+:root, #app {
+    --t2-taille-page: calc(clamp(27px, 1.5vw + 21px, 34px) * var(--t2-facteur));  /* titre de page */
+    --t2-taille-album: calc(clamp(24px, 1vw + 20px, 30px) * var(--t2-facteur));   /* titre de la carte « En cours » */
+    --t2-taille-pct: calc(clamp(44px, 2vw + 37px, 56px) * var(--t2-facteur));     /* grand pourcentage */
+    --t2-taille-section: calc(20px * var(--t2-facteur));   /* titre de section (File, Journal) */
+    --t2-taille-titre: calc(15px * var(--t2-facteur));     /* titre de carte ou de ligne (14 sur mobile) */
+    --t2-taille-texte: calc(14px * var(--t2-facteur));     /* texte courant */
+    --t2-taille-2: calc(13px * var(--t2-facteur));         /* secondaire, capsules */
+    --t2-taille-cap: calc(11.5px * var(--t2-facteur));     /* libellés en capitales (11 sur mobile) */
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body {
@@ -110,6 +127,10 @@ html, body {
 }
 
 button, input, select, textarea { font-family: inherit; }
+
+/* Commandes sans taille propre : celle du navigateur (13,33 px), multipliée elle aussi. :where()
+   laisse passer avant elle toute règle qui fixe une taille. */
+:where(button, input, select, textarea) { font-size: calc(13.3333px * var(--t2-facteur)); }
 
 h1, h2, h3, h4 { font-family: var(--t2-titre); font-weight: 600; letter-spacing: -.02em; }
 
@@ -170,10 +191,20 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     display: grid;
     grid-template-columns: repeat(8, minmax(0, 1fr));
     align-content: start;
-    filter: grayscale(1) blur(14px);
-    opacity: .16;
+    filter: grayscale(var(--t2-mur-gris)) blur(var(--t2-mur-flou));
+    opacity: var(--t2-mur-opacite);
     transform: rotate(-8deg);
 }
+
+/* Fonds en couleur (Paramètres → Apparence). Contrastes du pire cas : pochette blanche, hors
+   voile, sur un sillon ; correctifs de chaque fond sur #app (voir plus bas). « Couleur douce »
+   (.22, 12 px) : tout le texte en AA, au plus juste 4,52:1 (texte secondaire d'une ligne estompée).
+   « Couleur marquée » (.32, 5 px) : la plus haute opacité tenable sans voile sur tout le contenu,
+   4,57:1 au plus juste (texte secondaire d'une ligne surlignée). Au-delà, ce texte passe sous
+   4,5:1 (.325), puis le texte secondaire sur le fond nu (.37) et le texte blanc sur le fond nu
+   (.42) : seul un voile, qui revient à baisser l'opacité, les relèverait. */
+.fond-sillon-mosaique.fond-douce { --t2-mur-opacite: .22; --t2-mur-flou: 12px; --t2-mur-gris: 0; }
+.fond-sillon-mosaique.fond-marquee { --t2-mur-opacite: .32; --t2-mur-flou: 5px; --t2-mur-gris: 0; }
 
 .fsm-mur img {
     display: block;
@@ -208,6 +239,36 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     display: flex;
     height: 100vh;
     height: 100dvh;
+    /* Texte sans taille propre (16 px par défaut), multiplié lui aussi. */
+    font-size: calc(1em * var(--t2-facteur));
+}
+
+/* Taille du texte du compte. Pas de zoom : marges, vignettes et cibles gardent leur taille. */
+#app.texte-grande { --t2-facteur: 1.12; }
+#app.texte-tres-grande { --t2-facteur: 1.25; }
+
+/* Fonds en couleur : verres posés sur une sous-couche sombre (rgba(8, 9, 14, x) puis le verre
+   d'origine, réunis en une seule couleur), pour que le texte sur verre, et sur deux verres
+   superposés (champ dans un panneau, étiquette dans un champ), garde l'AA. x = .10 en couleur
+   douce, .25 en couleur marquée. Les variables qui en dépendent sont redéclarées : une variable est
+   calculée là où elle est déclarée. */
+#app.fond-douce {
+    --t2-verre: rgba(138, 138, 141, .19);
+    --t2-verre-fort: rgba(170, 170, 172, .244);
+}
+
+#app.fond-marquee {
+    --t2-verre: rgba(84, 85, 88, .325);
+    --t2-verre-fort: rgba(115, 115, 118, .37);
+}
+
+:is(#app.fond-douce, #app.fond-marquee) {
+    --bg-secondary: var(--t2-verre);
+    --bg-card: var(--t2-verre-fort);
+    --bg-input: var(--t2-verre);
+    --text-secondary: var(--t2-texte-2);
+    --accent-hover: var(--t2-texte-2);
+    --scrollbar: var(--t2-verre-fort);
 }
 
 /* ── Barre latérale (bureau) ─────────────────────────────────────────────── */
@@ -227,7 +288,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     display: block;
     padding: 0 16px;
     margin-bottom: 22px;
-    font: 600 26px/1 var(--t2-titre);
+    font: 600 calc(26px * var(--t2-facteur))/1 var(--t2-titre);
     letter-spacing: -.02em;
     color: var(--t2-texte);
     text-decoration: none;
@@ -255,13 +316,13 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 /* Pastille du menu : le compteur des éléments restants, poussée contre le bord droit. */
 .nav-badge {
     margin-left: auto;
-    min-width: 22px;
-    height: 22px;
+    min-width: calc(22px * var(--t2-facteur));
+    height: calc(22px * var(--t2-facteur));
     padding: 0 6px;
-    border-radius: 11px;
+    border-radius: var(--t2-rayon-pilule);
     background: var(--t2-action);
     color: var(--t2-action-texte);
-    font: 600 12px/22px var(--t2-texte-police);
+    font: 600 calc(12px * var(--t2-facteur))/calc(22px * var(--t2-facteur)) var(--t2-texte-police);
     text-align: center;
 }
 
@@ -311,8 +372,8 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     text-overflow: ellipsis;
 }
 
-.now-card-pct { flex-shrink: 0; font: 600 18px/1 var(--t2-titre); }
-.now-card-pct small { font-size: 11px; }
+.now-card-pct { flex-shrink: 0; font: 600 calc(18px * var(--t2-facteur))/1 var(--t2-titre); }
+.now-card-pct small { font-size: calc(11px * var(--t2-facteur)); }
 
 .now-card-bar {
     display: block;
@@ -351,7 +412,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     justify-content: center;
     background: var(--t2-verre);
     box-shadow: var(--t2-reflet);
-    font: 600 15px var(--t2-texte-police);
+    font: 600 calc(15px * var(--t2-facteur)) var(--t2-texte-police);
 }
 
 .session-id { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
@@ -369,11 +430,11 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 .session-role {
     flex-shrink: 0;
-    height: 24px;
+    height: calc(24px * var(--t2-facteur));
     padding: 0 10px;
     border-radius: var(--t2-rayon-pilule);
     box-shadow: inset 0 0 0 1.5px var(--t2-texte);
-    font: 600 11.5px/24px var(--t2-texte-police);
+    font: 600 calc(11.5px * var(--t2-facteur))/calc(24px * var(--t2-facteur)) var(--t2-texte-police);
 }
 
 .session-lang {
@@ -381,7 +442,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 13px;
+    font-size: calc(13px * var(--t2-facteur));
     color: var(--t2-texte-2);
 }
 
@@ -389,7 +450,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 .session-version {
     text-align: center;
-    font: 600 11px var(--t2-texte-police);
+    font: 600 calc(11px * var(--t2-facteur)) var(--t2-texte-police);
     letter-spacing: .08em;
     color: var(--t2-texte-2);
     overflow-wrap: anywhere;
@@ -431,7 +492,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     border: none;
     border-radius: 22px;
     color: var(--t2-texte-2);
-    font: 600 14px var(--t2-texte-police);
+    font: 600 calc(14px * var(--t2-facteur)) var(--t2-texte-police);
     letter-spacing: .04em;
     cursor: pointer;
     transition: color .15s;
@@ -528,7 +589,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     color: var(--t2-texte);
 }
 
-.auth-subtitle { margin-top: 8px; font-size: 14px; color: var(--t2-texte-2); }
+.auth-subtitle { margin-top: 8px; font-size: calc(14px * var(--t2-facteur)); color: var(--t2-texte-2); }
 
 /* Main content */
 .main-content {
@@ -586,9 +647,12 @@ textarea, select {
     transition: border-color .2s;
 }
 
-textarea { border-radius: 18px; font-family: var(--t2-mono); font-size: 13.5px; }
+textarea { border-radius: 18px; font-family: var(--t2-mono); font-size: calc(13.5px * var(--t2-facteur)); }
 
 input::placeholder, textarea::placeholder { color: var(--t2-texte-2); opacity: .8; }
+/* Fonds en couleur : texte indicatif à pleine opacité, comme le texte secondaire. Sur un champ
+   posé dans un panneau de verre, à .22 : 4,03:1 à .8, 5,25:1 à 1. */
+:is(#app.fond-douce, #app.fond-marquee) :is(input, textarea)::placeholder { opacity: 1; }
 
 input:focus, textarea:focus, select:focus { border-color: var(--t2-texte); }
 
@@ -620,7 +684,7 @@ select option { background: var(--t2-nuit); color: var(--t2-texte); }
 .btn-outline { background: transparent; color: var(--t2-texte); box-shadow: inset 0 0 0 1.5px var(--t2-texte); }
 .btn-danger:hover:not(:disabled),
 .btn-outline:hover:not(:disabled) { background: var(--t2-survol); }
-.btn-sm { min-height: 34px; padding: 6px 14px; font-size: 13px; }
+.btn-sm { min-height: 34px; padding: 6px 14px; font-size: calc(13px * var(--t2-facteur)); }
 
 /* Log output */
 .log-output {
@@ -735,7 +799,7 @@ select {
     border-radius: 16px;
     padding: 10px 14px;
     margin-bottom: 12px;
-    font-size: 14px;
+    font-size: calc(14px * var(--t2-facteur));
     font-weight: 600;
     color: var(--t2-texte);
 }
@@ -746,7 +810,7 @@ select {
     border-radius: 16px;
     padding: 10px 14px;
     margin-bottom: 12px;
-    font-size: 14px;
+    font-size: calc(14px * var(--t2-facteur));
     color: var(--t2-texte);
 }
 
@@ -848,7 +912,7 @@ select {
     border: none;
     border-radius: 0;
     background: none;
-    font: 400 16px var(--t2-texte-police);
+    font: 400 calc(16px * var(--t2-facteur)) var(--t2-texte-police);
 }
 
 .search-field input[type="text"]:focus,
@@ -863,14 +927,14 @@ select {
     border: none;
     background: none;
     color: var(--t2-texte-2);
-    font: 500 15px var(--t2-texte-police);
+    font: 500 calc(15px * var(--t2-facteur)) var(--t2-texte-police);
     cursor: pointer;
 }
 
 .search-tab.on { font-weight: 600; color: var(--t2-texte); box-shadow: inset 0 -2px 0 var(--t2-texte); }
 .search-tab:disabled { cursor: progress; }
 
-.search-status { padding: 4px 0 18px; font-size: 14px; color: var(--t2-texte-2); }
+.search-status { padding: 4px 0 18px; font-size: calc(14px * var(--t2-facteur)); color: var(--t2-texte-2); }
 
 .results { margin-bottom: 32px; }
 
@@ -946,7 +1010,7 @@ select {
     align-items: center;
     justify-content: center;
     gap: 6px;
-    font: 600 13px var(--t2-texte-police);
+    font: 600 calc(13px * var(--t2-facteur)) var(--t2-texte-police);
     cursor: pointer;
 }
 
@@ -1054,7 +1118,7 @@ select {
     align-items: center;
     justify-content: center;
     background: var(--t2-verre-fort);
-    font: 600 18px var(--t2-titre);
+    font: 600 calc(18px * var(--t2-facteur)) var(--t2-titre);
 }
 
 .expand-icon { display: inline-flex; color: var(--t2-texte-2); transition: transform .2s; }
@@ -1072,7 +1136,7 @@ select {
     max-width: 100%;
     min-height: 36px;
     padding: 4px 36px 4px 14px;
-    font-size: 13px;
+    font-size: calc(13px * var(--t2-facteur));
     text-transform: none;
     letter-spacing: normal;
     cursor: pointer;
@@ -1131,7 +1195,7 @@ select {
     box-shadow: var(--t2-reflet);
     color: var(--t2-texte);
     cursor: pointer;
-    font: 600 14px/1.2 var(--t2-texte-police);
+    font: 600 calc(14px * var(--t2-facteur))/1.2 var(--t2-texte-police);
     transition: background .15s, color .15s;
 }
 
@@ -1192,7 +1256,7 @@ select {
     border-radius: var(--t2-rayon-pilule);
     padding: 3px 10px;
     font-family: var(--t2-mono);
-    font-size: 12px;
+    font-size: calc(12px * var(--t2-facteur));
     color: var(--t2-texte);
     cursor: pointer;
     transition: border-color .15s, background .15s;
@@ -1216,7 +1280,7 @@ select {
     border: none;
     background: none;
     color: var(--t2-texte);
-    font: 600 14px var(--t2-texte-police);
+    font: 600 calc(14px * var(--t2-facteur)) var(--t2-texte-police);
     text-decoration: underline;
     text-decoration-color: rgba(255, 255, 255, .4);
     text-underline-offset: 5px;
@@ -1330,10 +1394,10 @@ select {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 24px;
+    height: calc(24px * var(--t2-facteur));
     padding: 0 10px;
     border-radius: var(--t2-rayon-pilule);
-    font: 600 11.5px/1 var(--t2-texte-police);
+    font: 600 calc(11.5px * var(--t2-facteur))/1 var(--t2-texte-police);
     white-space: nowrap;
     color: var(--t2-texte);
 }
@@ -1351,6 +1415,13 @@ select {
 .qrow .bdg.ok { color: var(--t2-etat-termine); }
 .qrow .bdg.ko { color: var(--t2-etat-echec); box-shadow: inset 0 0 0 1.5px currentColor; }
 .qrow .bdg.ann { color: var(--t2-etat-annule); }
+/* Fonds en couleur : fond sombre propre des pastilles claires, dont le contraste ne dépend plus
+   des pochettes du mur (7,0:1 au moins à .22, 6,3:1 à .32). En attente et terminé gardent leur
+   verre, posé dessus. */
+:is(#app.fond-douce, #app.fond-marquee) .qrow .bdg:not(.run) { background-color: var(--t2-etat-fond); }
+:is(#app.fond-douce, #app.fond-marquee) .qrow .bdg:is(.pen, .ok) {
+    background-image: linear-gradient(var(--t2-verre), var(--t2-verre));
+}
 
 /* En-tête de section : titre, compteur, liens d'action à droite. Le titre réserve la hauteur d'un
    lien d'action (44px) : l'en-tête ne bouge pas quand les liens apparaissent. */
@@ -1371,13 +1442,13 @@ select {
     font: 600 var(--t2-taille-section)/1.1 var(--t2-titre);
     letter-spacing: -.02em;
 }
-.section-count { font-size: 13px; color: var(--t2-texte-2); }
+.section-count { font-size: calc(13px * var(--t2-facteur)); color: var(--t2-texte-2); }
 .section-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 
 /* ── Téléchargement ───────────────────────────────────────────────────────── */
-.dl-quality { margin-bottom: 18px; font-size: 14px; color: var(--t2-texte-2); }
+.dl-quality { margin-bottom: 18px; font-size: calc(14px * var(--t2-facteur)); color: var(--t2-texte-2); }
 .dl-quality strong { color: var(--t2-texte); }
-.dl-quality .lnk { min-height: 0; font-size: 14px; }
+.dl-quality .lnk { min-height: 0; font-size: calc(14px * var(--t2-facteur)); }
 
 /* Champ URL : pilule de verre qui porte « En lot » et « Télécharger ». */
 .url-field {
@@ -1512,7 +1583,7 @@ select {
     overflow-wrap: anywhere;
 }
 
-.now-artist { margin-top: 8px; font-size: 15px; }
+.now-artist { margin-top: 8px; font-size: calc(15px * var(--t2-facteur)); }
 .now-meta { margin-top: 4px; font-size: var(--t2-taille-2); color: var(--t2-texte-2); }
 .now-meta strong { color: var(--t2-texte); }
 
@@ -1558,12 +1629,13 @@ select {
 }
 
 .queue-list { display: flex; flex-direction: column; }
-.queue-empty { padding: 14px 2px; font-size: 14px; color: var(--t2-texte-2); }
+.queue-empty { padding: 14px 2px; font-size: calc(14px * var(--t2-facteur)); color: var(--t2-texte-2); }
 .queue-more { align-self: center; margin: 12px auto 2px; display: block; }
 
 .qrow {
+    --qrow-vignette: 52px;
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr) auto;
+    grid-template-columns: var(--qrow-vignette) minmax(0, 1fr) auto;
     column-gap: 14px;
     align-items: center;
     min-height: 68px;
@@ -1576,11 +1648,15 @@ select {
    sous le contraste AA sur le fond le plus clair. */
 .qrow:is(.done, .cancelled) > :not(.qrow-text),
 .qrow:is(.done, .cancelled) .qrow-text > :not(.bdg) { opacity: .7; }
+/* Couleur marquée : retrait moindre, pour garder l'AA à .32 (blanc 5,53:1, texte secondaire
+   4,58:1 ; à .7, ils passent sous 4,5:1 dès .29 et .225). La pastille garde l'état lisible. */
+#app.fond-marquee .qrow:is(.done, .cancelled) > :not(.qrow-text),
+#app.fond-marquee .qrow:is(.done, .cancelled) .qrow-text > :not(.bdg) { opacity: .9; }
 
 .qrow-thumb {
     display: block;
-    width: 52px;
-    height: 52px;
+    width: var(--qrow-vignette);
+    height: var(--qrow-vignette);
     border-radius: var(--t2-rayon-vignette);
     object-fit: cover;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, .08);
@@ -1631,8 +1707,36 @@ select {
 }
 .log-toggle .nav-icon { width: 20px; height: 20px; flex-shrink: 0; color: var(--t2-texte-2); transition: transform .2s; }
 .log-toggle[aria-expanded="true"] .nav-icon { transform: rotate(90deg); }
-.log-toggle .section-count { font: 400 13px/1.3 var(--t2-texte-police); letter-spacing: normal; }
+.log-toggle .section-count { font: 400 calc(13px * var(--t2-facteur))/1.3 var(--t2-texte-police); letter-spacing: normal; }
 .log-empty { color: var(--t2-texte-2); }
+
+/* ── Listes compactes (Paramètres → Apparence) ───────────────────────────────
+   Marges et vignettes réduites dans les résultats, les pistes d'un album et la file. Les cibles
+   (boutons, capsules, lignes de piste cliquables) gardent 44 px sur écran tactile. */
+#app.listes-compactes .alb-grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 22px 14px; }
+#app.listes-compactes .alb-meta { padding-top: 8px; }
+
+#app.listes-compactes .r:not(.artist-row) {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    min-height: 52px;
+    padding: 4px 6px;
+}
+
+/* La vignette reçoit sa taille en style (Search.razor, Cover) : seul !important la remplace. */
+#app.listes-compactes .r > .vg { width: 40px !important; height: 40px !important; }
+
+#app.listes-compactes .artist-toggle { grid-template-columns: 40px minmax(0, 1fr) 24px; min-height: 48px; }
+#app.listes-compactes .artist-avatar { width: 40px; height: 40px; }
+
+#app.listes-compactes .alb-track { padding: 0; }
+
+#app.listes-compactes .qrow { --qrow-vignette: 40px; min-height: 52px; padding: 4px 0; }
+#app.listes-compactes .qrow-text .bdg { margin-top: 4px; }
+
+/* Souris et pavé : les lignes de piste peuvent descendre sous 44 px. */
+@media (hover: hover) and (pointer: fine) {
+    #app.listes-compactes .alb-track { min-height: 34px; }
+}
 
 /* ── Paramètres ───────────────────────────────────────────────────────────── */
 /* Au bureau : liste des rubriques à gauche, rubrique à droite, sous le titre de la page. La liste
@@ -1700,7 +1804,7 @@ select {
 
 .reglages-bloc-titre {
     margin-bottom: 14px;
-    font: 600 17px/1.2 var(--t2-titre);
+    font: 600 calc(17px * var(--t2-facteur))/1.2 var(--t2-titre);
     letter-spacing: -.02em;
 }
 
@@ -1804,7 +1908,7 @@ select {
 .tpl-boite .tpl-saisie,
 .tpl-vue { border-radius: 16px; }
 
-.tpl-boite .tpl-saisie { font-family: var(--t2-mono); font-size: 13.5px; }
+.tpl-boite .tpl-saisie { font-family: var(--t2-mono); font-size: calc(13.5px * var(--t2-facteur)); }
 
 /* Au repos, le champ texte reste là, transparent, par-dessus les étiquettes : le toucher l'active
    directement. Les étiquettes en donnent la hauteur. */
@@ -1841,7 +1945,7 @@ select {
 }
 
 /* Variantes du contrôle parental : nom technique, en chasse fixe comme dans le champ. */
-.tpl-etiquette.tech { font: 500 12.5px/1.25 var(--t2-mono); }
+.tpl-etiquette.tech { font: 500 calc(12.5px * var(--t2-facteur))/1.25 var(--t2-mono); }
 
 .tpl-texte { white-space: pre-wrap; color: var(--t2-texte-2); }
 .tpl-vide { padding: 0 10px; color: var(--t2-texte-2); }
@@ -1868,17 +1972,19 @@ select {
 
 .tpl-toutes[aria-expanded="true"] { background: var(--t2-action); color: var(--t2-action-texte); }
 
+/* Fond de console et non de verre : les jetons sont déjà en verre, et deux verres superposés
+   éclairciraient trop le fond du texte sur un mur en couleur. */
 .tpl-liste {
     max-height: 340px;
     margin-top: 12px;
     padding: 12px 14px 4px;
     overflow-y: auto;
     border-radius: 18px;
-    background: var(--t2-verre);
+    background: var(--t2-console);
 }
 
 /* Noms lisibles dans la police du texte ; les noms techniques gardent la chasse fixe de .token. */
-.tpl-liste .token:not(.tech) { font: 500 12.5px var(--t2-texte-police); }
+.tpl-liste .token:not(.tech) { font: 500 calc(12.5px * var(--t2-facteur)) var(--t2-texte-police); }
 
 /* Exemple : arbre en chasse fixe, noms produits par les modèles en vert, séparateurs et
    extensions en blanc. Défilement horizontal plutôt qu'un retour à la ligne qui casserait l'arbre. */
@@ -1896,11 +2002,143 @@ select {
     overflow-x: auto;
     white-space: pre;
     color: var(--t2-texte);
-    font: 400 13px/1.8 var(--t2-mono);
+    font: 400 calc(13px * var(--t2-facteur))/1.8 var(--t2-mono);
 }
 
 .tpl-arbre-trait { color: var(--t2-texte-2); }
 .tpl-arbre-nom { color: var(--t2-etat-termine); }
+
+/* Rubrique Apparence (AppearanceSection.razor). Vignettes des fonds dessinées en CSS : une
+   mosaïque de couleurs inventée, traitée comme le mur de chaque fond, plus marquée que lui pour se
+   lire à cette taille. */
+.app-fonds {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.app-fond {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--t2-texte);
+    text-align: left;
+    cursor: pointer;
+    font: 500 var(--t2-taille-texte)/1.3 var(--t2-texte-police);
+}
+
+.app-vignette {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--t2-nuit);
+    box-shadow: 0 0 0 1px var(--t2-filet);
+}
+
+.app-fond.on .app-vignette { outline: 2px solid var(--t2-texte); outline-offset: 2px; }
+
+@media (hover: hover) {
+    .app-fond:not(.on):hover .app-vignette { box-shadow: 0 0 0 1px var(--t2-texte-2); }
+}
+
+.app-vignette::before {
+    content: '';
+    position: absolute;
+    inset: -12px;
+    background:
+        linear-gradient(90deg, #D9442E 0 25%, #2F9E6B 25% 50%, #E8B83A 50% 75%, #3D5FC4 75%) 0 0 / 100% 50% no-repeat,
+        linear-gradient(90deg, #7B3FA8 0 25%, #E07A2F 25% 50%, #1E9FA6 50% 75%, #C23B6A 75%) 0 100% / 100% 50% no-repeat;
+    transform: rotate(-8deg);
+}
+
+.app-vignette.fond-uni::before { content: none; }
+.app-vignette.fond-nb::before { filter: grayscale(1) blur(4px); opacity: .45; }
+.app-vignette.fond-douce::before { filter: blur(3.5px); opacity: .55; }
+.app-vignette.fond-marquee::before { filter: blur(1.5px); opacity: .85; }
+
+/* Deux lignes de texte figurées, au-dessus de la mosaïque. */
+.app-vignette i {
+    position: absolute;
+    z-index: 1;
+    left: 9%;
+    right: 30%;
+    height: 7%;
+    border-radius: 2px;
+    background: var(--t2-texte);
+}
+
+.app-vignette i:first-child { bottom: 31%; }
+.app-vignette i + i { bottom: 17%; background: rgba(255, 255, 255, .55); }
+
+.app-fond-nom { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.app-fond-nom .nav-icon { flex: none; width: 16px; height: 16px; }
+
+/* Choix en segments : pilule de verre, choix courant en blanc plein. */
+.app-segments {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--t2-rayon-pilule);
+    background: var(--t2-verre);
+    box-shadow: var(--t2-reflet);
+}
+
+.app-segment {
+    min-height: 40px;
+    padding: 0 18px;
+    border: none;
+    border-radius: var(--t2-rayon-pilule);
+    background: none;
+    color: var(--t2-texte);
+    cursor: pointer;
+    font: 500 var(--t2-taille-texte)/1.2 var(--t2-texte-police);
+    transition: background .15s, color .15s;
+}
+
+.app-segment.on { background: var(--t2-action); color: var(--t2-action-texte); font-weight: 600; }
+
+@media (hover: hover) {
+    .app-segment:not(.on):hover { background: var(--t2-survol); }
+}
+
+/* Aperçu : lignes de file sur le fond nu, comme sur la page Téléchargement, dans un simple filet. */
+.app-apercu {
+    max-width: 640px;
+    padding: 4px 18px;
+    border-radius: var(--t2-rayon-carte);
+    box-shadow: inset 0 0 0 1px var(--t2-filet);
+}
+
+/* Pochettes inventées des lignes d'exemple. */
+.app-pochette-1 {
+    background:
+        radial-gradient(circle at 50% 50%, #4FC3F7 0 26%, transparent 27%),
+        linear-gradient(#3B1C9C 0 50%, #E3247A 50% 100%);
+}
+
+.app-pochette-2 {
+    background:
+        radial-gradient(circle at 74% 22%, #D2232F 0 11%, transparent 12%),
+        conic-gradient(from 150deg at 50% 18%, #17171A 0 60deg, #EDE9E2 60deg 360deg);
+}
+
+@media (max-width: 768px) {
+    .app-fonds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .app-segments { display: flex; }
+    .app-segment { flex: 1 1 0; padding: 0 10px; }
+}
+
+@media (hover: none) {
+    .app-segment { min-height: var(--t2-cible); }
+    .app-segment:not(.on):active { background: var(--t2-survol); }
+}
 
 /* ── Utilisateurs ─────────────────────────────────────────────────────────── */
 .users-page > h3 {
@@ -1915,13 +2153,13 @@ select {
 
 .user-role {
     padding: 0 10px;
-    height: 22px;
-    line-height: 22px;
+    height: calc(22px * var(--t2-facteur));
+    line-height: calc(22px * var(--t2-facteur));
     border-radius: var(--t2-rayon-pilule);
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--t2-texte-2);
     color: var(--t2-texte);
-    font-size: 11px;
+    font-size: calc(11px * var(--t2-facteur));
 }
 
 .user-role.admin { box-shadow: none; }
@@ -1933,13 +2171,13 @@ select {
     box-shadow: var(--t2-reflet);
 }
 
-.users-note { margin-top: 12px; font-size: 13px; color: var(--t2-texte-2); }
+.users-note { margin-top: 12px; font-size: calc(13px * var(--t2-facteur)); color: var(--t2-texte-2); }
 
 /* ── Connexion ────────────────────────────────────────────────────────────── */
 /* Habillage seulement : les formulaires (/auth/unlock, /auth/setup) et leurs champs ne changent pas. */
 .auth-card .card { padding: 28px 24px; }
-.auth-card .btn-primary { min-height: 52px; font-size: 15px; }
-.auth-more { cursor: pointer; font-size: 14px; color: var(--t2-texte-2); min-height: var(--t2-cible); display: flex; align-items: center; }
+.auth-card .btn-primary { min-height: 52px; font-size: calc(15px * var(--t2-facteur)); }
+.auth-more { cursor: pointer; font-size: calc(14px * var(--t2-facteur)); color: var(--t2-texte-2); min-height: var(--t2-cible); display: flex; align-items: center; }
 
 /* Connexion du compte Qobuz (Login.razor, vue administrateur) : deux cadres côte à côte au-delà
    de 768px, empilés en dessous. qc-desk et qc-mob marquent ce qui n'existe qu'à une largeur ; la
@@ -1967,7 +2205,7 @@ select {
     gap: 24px;
 }
 
-.qc-logo { font: 600 30px/1 var(--t2-titre); letter-spacing: -.03em; color: var(--t2-texte); }
+.qc-logo { font: 600 calc(30px * var(--t2-facteur))/1 var(--t2-titre); letter-spacing: -.03em; color: var(--t2-texte); }
 
 .qc-title {
     margin-top: 18px;
@@ -1975,7 +2213,7 @@ select {
     letter-spacing: -.02em;
 }
 
-.qc-lead { margin-top: 8px; font-size: 15px; line-height: 1.5; color: var(--t2-texte-2); }
+.qc-lead { margin-top: 8px; font-size: calc(15px * var(--t2-facteur)); line-height: 1.5; color: var(--t2-texte-2); }
 
 .qobuz-connect .qobuz-login-form {
     margin-top: 22px;
@@ -2012,10 +2250,10 @@ select {
     color: var(--t2-texte-2);
 }
 
-.qc-cadre-titre { font: 600 26px/1.1 var(--t2-titre); letter-spacing: -.02em; }
-.qc-repli .qc-cadre-titre { font-size: 22px; }
+.qc-cadre-titre { font: 600 calc(26px * var(--t2-facteur))/1.1 var(--t2-titre); letter-spacing: -.02em; }
+.qc-repli .qc-cadre-titre { font-size: calc(22px * var(--t2-facteur)); }
 
-.qc-txt { font-size: 15px; font-weight: 500; line-height: 1.5; }
+.qc-txt { font-size: calc(15px * var(--t2-facteur)); font-weight: 500; line-height: 1.5; }
 
 .qc-etapes {
     list-style: none;
@@ -2031,7 +2269,7 @@ select {
     padding: 14px;
     border-radius: 18px;
     background: rgba(8, 9, 14, .32);
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--t2-facteur));
     font-weight: 500;
     line-height: 1.35;
 }
@@ -2044,17 +2282,17 @@ select {
     height: 28px;
     border-radius: 50%;
     box-shadow: inset 0 0 0 1.5px var(--t2-texte);
-    font: 600 13px/1 var(--t2-titre);
+    font: 600 calc(13px * var(--t2-facteur))/1 var(--t2-titre);
 }
 
 .qc-go { width: 100%; }
-.qc-principal .qc-go { min-height: 56px; font-size: 16px; }
+.qc-principal .qc-go { min-height: 56px; font-size: calc(16px * var(--t2-facteur)); }
 .qc-repli .qc-go { min-height: var(--t2-cible); }
 
 /* Aides : au bureau, la première centrée sans icône et la seconde sous un filet ; le groupe
    s'efface pour que chacune prenne l'espacement du cadre. Regroupées sur mobile. */
 .qc-aides { display: contents; }
-.qc-aide { font-size: 13.5px; line-height: 1.5; color: var(--t2-texte-2); }
+.qc-aide { font-size: calc(13.5px * var(--t2-facteur)); line-height: 1.5; color: var(--t2-texte-2); }
 .qc-aide svg { flex: none; margin-top: 2px; }
 .qc-aide-mdp { text-align: center; }
 
@@ -2077,7 +2315,7 @@ select {
     border-radius: 16px;
     background: var(--t2-verre);
     box-shadow: inset 0 0 0 1.5px var(--t2-texte);
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--t2-facteur));
     font-weight: 600;
     line-height: 1.5;
     color: var(--t2-texte);
@@ -2088,7 +2326,7 @@ select {
 .qc-lab {
     display: block;
     margin-bottom: 9px;
-    font: 600 11px/1 var(--t2-texte-police);
+    font: 600 calc(11px * var(--t2-facteur))/1 var(--t2-texte-police);
     letter-spacing: .16em;
     text-transform: uppercase;
     color: var(--t2-texte-2);
@@ -2104,7 +2342,7 @@ select {
     min-height: 48px;
     padding: 0 4px;
     border-top: 1px solid var(--t2-filet);
-    font-size: 14px;
+    font-size: calc(14px * var(--t2-facteur));
     font-weight: 600;
     list-style: none;
     cursor: pointer;
@@ -2125,7 +2363,7 @@ select {
 
 .qc-pied .btn { min-height: var(--t2-cible); }
 .qc-pied-droite { display: flex; align-items: center; gap: 18px; }
-.qc-version { font-size: 11px; }
+.qc-version { font-size: calc(11px * var(--t2-facteur)); }
 
 /* Toast notification */
 .toast-notification {
@@ -2136,7 +2374,7 @@ select {
     color: var(--t2-action-texte);
     padding: 12px 20px;
     border-radius: var(--t2-rayon-pilule);
-    font-size: 14px;
+    font-size: calc(14px * var(--t2-facteur));
     font-weight: 600;
     z-index: 9999;
     animation: toastIn 0.3s ease, toastOut 0.3s ease 1.2s forwards;
@@ -2175,9 +2413,9 @@ select {
 
 @media (max-width: 768px) {
     /* Échelle mobile : titres de carte et libellés en capitales d'un cran plus petits. */
-    :root {
-        --t2-taille-titre: 14px;
-        --t2-taille-cap: 11px;
+    :root, #app {
+        --t2-taille-titre: calc(14px * var(--t2-facteur));
+        --t2-taille-cap: calc(11px * var(--t2-facteur));
     }
 
     /* Contenu au-dessus, barre d'onglets en bas, dans le flux : elle ne recouvre jamais la fin
@@ -2249,14 +2487,14 @@ select {
 
     /* Sous 16px, iOS Safari zoome sur le champ au focus et ne revient jamais en arrière. */
     input[type="text"], input[type="password"], input[type="email"], input[type="number"],
-    textarea, select { font-size: 16px; }
+    textarea, select { font-size: calc(16px * var(--t2-facteur)); }
 
-    .sort-select { font-size: 14px; }
+    .sort-select { font-size: calc(14px * var(--t2-facteur)); }
 
     /* Connexion du compte Qobuz sur mobile : QBDL en grand, cadres empilés séparés par « Ou, en
        secours », aides avec icône, pied en pilules. */
     .qobuz-connect { max-width: 520px; padding: 40px 18px 10px; }
-    .qc-logo { font-size: 44px; line-height: .9; letter-spacing: -.04em; }
+    .qc-logo { font-size: calc(44px * var(--t2-facteur)); line-height: .9; letter-spacing: -.04em; }
     .qc-lead { margin-top: 12px; font-weight: 500; line-height: 1.4; }
 
     .qobuz-connect .qobuz-login-form { margin-top: 28px; grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -2271,11 +2509,11 @@ select {
         box-shadow: var(--t2-reflet);
     }
 
-    .qc-cadre-titre { font-size: 21px; }
+    .qc-cadre-titre { font-size: calc(21px * var(--t2-facteur)); }
     .qc-principal .qc-cadre-titre { margin-top: -4px; }
-    .qc-repli .qc-cadre-titre { font-size: 18px; }
+    .qc-repli .qc-cadre-titre { font-size: calc(18px * var(--t2-facteur)); }
     .qc-txt { font-weight: 400; line-height: 1.45; }
-    .qc-principal .qc-go { min-height: 52px; font-size: 15px; }
+    .qc-principal .qc-go { min-height: 52px; font-size: calc(15px * var(--t2-facteur)); }
 
     .qc-aides { display: flex; flex-direction: column; gap: 8px; }
 
@@ -2283,7 +2521,7 @@ select {
         display: grid;
         grid-template-columns: 16px minmax(0, 1fr);
         column-gap: 10px;
-        font-size: 13px;
+        font-size: calc(13px * var(--t2-facteur));
         line-height: 1.45;
     }
 
@@ -2297,7 +2535,7 @@ select {
         padding: 12px 14px;
         border-radius: 18px;
         background: rgba(8, 9, 14, .35);
-        font-size: 13px;
+        font-size: calc(13px * var(--t2-facteur));
         font-weight: 500;
         line-height: 1.45;
     }
@@ -2357,9 +2595,7 @@ select {
     .url-field .btn { flex: 1 1 auto; }
     .url-field-batch { padding: 0 8px; }
 
-    .qrow { column-gap: 10px; }
-    .qrow-thumb { width: 44px; height: 44px; }
-    .qrow { grid-template-columns: 44px minmax(0, 1fr) auto; }
+    .qrow { --qrow-vignette: 44px; column-gap: 10px; }
 }
 
 /* Très petits écrans : la capsule d'album garde le mot « Télécharger » plutôt que l'icône. La
@@ -2386,7 +2622,7 @@ select {
 
     /* Les actions passent sous le texte : trois boutons de 44px tiennent alors même à 320px,
        alors qu'en ligne ils comprimeraient le libellé jusqu'à l'illisible. */
-    .qrow { grid-template-columns: 44px minmax(0, 1fr); row-gap: 4px; }
+    .qrow { grid-template-columns: var(--qrow-vignette) minmax(0, 1fr); row-gap: 4px; }
     .qrow-actions { grid-column: 2; justify-content: flex-end; }
     .section-tools { margin-left: 0; flex: 1 1 100%; }
 

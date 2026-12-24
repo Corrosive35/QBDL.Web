@@ -250,6 +250,10 @@
                 </div>
                 break;
 
+            case "apparence":
+                <AppearanceSection />
+                break;
+
             case "mon-compte":
                 <div class="reglages-bloc">
                     <div class="form-group">
@@ -319,6 +323,7 @@
         ("tags", "tags"),
         ("pochettes", "artwork"),
         ("avance", "advanced"),
+        ("apparence", "appearance"),
         ("mon-compte", "me"),
     };
 
@@ -387,6 +392,7 @@
             : A.IsSubscriptionExpired() ? Loc["account.badge.expired"]
             : Loc["settings.account.active"],
         "qualite" => Qualities.FirstOrDefault(q => q.Id == S.QualityFormat).Label ?? "",
+        "apparence" => Loc[$"settings.appearance.bg.{Appearance.BackgroundOf(Guard.Account)}"],
         "mon-compte" => Guard.Account?.Username ?? "",
         _ => "",
     };
