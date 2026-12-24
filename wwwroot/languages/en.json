@@ -438,5 +438,6 @@
   "users.error.folderConfig": "The folder cannot be inside the configuration directory.",
   "users.error.lastAdmin": "At least one administrator must remain.",
   "users.error.self": "You cannot delete your own account.",
-  "users.error.notFound": "This account no longer exists."
+  "users.error.notFound": "This account no longer exists.",
+  "library.progress": "{0} of {1}"
 }

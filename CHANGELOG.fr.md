@@ -28,6 +28,18 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
     cibles restent à 44 px.
   - Pendant que la rubrique est ouverte, le mur montre les pochettes de la file du compte, et deux
     lignes de file d'exemple donnent un aperçu du résultat.
+- **Bibliothèque**, socle : chaque compte garde les albums et playlists dont il a obtenu des
+  pistes, dans `/config/library/<compte>.json`, à part de la file : « Effacer les terminés », le
+  retrait d'un élément et la limite de 5 000 éléments terminés n'y touchent pas. Elle est
+  alimentée piste par piste sur tous les chemins de téléchargement : album, piste seule (rangée
+  dans son album), discographie, label et favoris ; les pistes d'une playlist comptent pour la
+  playlist, dont elles rejoignent le dossier. Au premier démarrage, elle est reprise de la file
+  existante, une seule fois : un album entier terminé avant que la file ne retienne ses pistes
+  compte comme complet, un album dont le total est inconnu affiche son nombre de pistes sans être
+  annoncé complet jusqu'à ce qu'on l'ouvre ou qu'on le retélécharge, et les pistes seules et
+  playlists de la file ne sont pas reprises. Une bibliothèque vidée garde son fichier : la reprise
+  ne se refait pas. La suppression d'un compte supprime son fichier ; les fichiers téléchargés ne
+  sont jamais touchés.
 
 ### Changed
 - **Paramètres en rubriques** : la page Paramètres devient une liste de rubriques (Compte Qobuz,
@@ -58,6 +70,11 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
     pas ; pendant la saisie du modèle des compilations, des playlists ou des CD, un cas inventé le
     montre.
     L'exemple passe par le même code que le téléchargement et n'écrit rien sur le disque.
+- **Marques « Déjà téléchargé »** de la Recherche tirées de la bibliothèque, pour que les deux
+  pages s'accordent et qu'« Effacer les terminés » ne les efface plus ; un album retiré de la
+  bibliothèque perd ses marques. Un album obtenu en partie affiche « 3 sur 12 » (ou « 3 pistes »
+  tant que son total est inconnu) au lieu de « Déjà téléchargé ». Les pistes seules terminées
+  avant la création de la bibliothèque gardent leur marque, tirée de la file.
 
 ## [1.11.0] - 2026-12-22
 

@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     results, album track lists and the queue; on touch screens, targets stay at 44 px.
   - While the section is open, the wall shows the covers of the account's queue, and two example
     queue rows preview the result.
+- **Library**, groundwork: each account keeps the albums and playlists it has obtained tracks of,
+  in `/config/library/<account>.json`, separate from the queue: "Clear finished", removing a
+  queue item and the 5,000 finished items limit leave it untouched. It is fed track by track on
+  every download path: album, single track (filed under its album), discography, label and
+  favorites; playlist tracks count for the playlist, whose folder they join. On first start it is
+  taken from the existing queue, once: a whole album finished before the queue kept its tracks
+  counts as complete, an album whose total is unknown shows its number of tracks without being
+  called complete until it is opened or downloaded again, and the queue's single tracks and
+  playlists are not taken. An emptied library keeps its file, so this does not happen again.
+  Deleting an account deletes its library file; downloaded files are never touched.
 
 ### Changed
 - **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality
@@ -52,6 +62,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     a made-up album, said as such, when there is none or Qobuz cannot be reached; while the
     compilation, playlist or disc template is being edited, a made-up case shows it. The example
     goes through the same code as downloads and writes nothing to disk.
+- **"Already downloaded" marks** in Search come from the library, so that both pages agree and
+  "Clear finished" no longer removes them; an album removed from the library loses its marks. An
+  album only partly obtained shows "3 of 12" (or "3 tracks" while its total is unknown) instead of
+  "Already downloaded". Single tracks finished before the library was created keep their mark from
+  the queue.
 
 ## [1.11.0] - 2026-12-22
 

@@ -56,6 +56,10 @@ builder.Services.AddSingleton<TaggingService>();
 builder.Services.AddSingleton<DownloadLogStore>();
 // File d'attente de chaque compte, sous CONFIG_PATH/queue : elle aussi survit aux redémarrages.
 builder.Services.AddSingleton<DownloadQueueStore>();
+// Bibliothèque de chaque compte, sous CONFIG_PATH/library : séparée de la file, qu'« Effacer les
+// terminés » vide sans toucher à la bibliothèque.
+builder.Services.AddSingleton<LibraryStore>();
+builder.Services.AddSingleton<LibraryService>();
 builder.Services.AddSingleton<DownloadService>();
 builder.Services.AddSingleton<SearchStateStore>();
 // Singleton : il ne porte que les catalogues. La langue, propre à chaque utilisateur, est fixée par

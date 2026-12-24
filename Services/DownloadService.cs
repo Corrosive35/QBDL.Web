@@ -47,8 +47,10 @@ public class QueueItem
     /// <summary>Album ou piste seule : pistes acquises, cumulées d'un passage à l'autre. Une piste
     /// compte dès que son fichier est écrit, ou qu'il existait déjà en mode « ignorer » ; une piste
     /// en échec n'y entre pas. Gardée par « Relancer » et par une nouvelle demande, puisque les
-    /// fichiers restent sur le disque. Porte la marque « Déjà téléchargé » de la liste des pistes
-    /// (<see cref="DownloadService.DoneTracksOf"/>). Vide pour un élément qui n'a encore rien acquis ;
+    /// fichiers restent sur le disque. Reprise par la bibliothèque à sa création (LibraryService),
+    /// qui porte depuis la marque « Déjà téléchargé » ; seules les pistes seules terminées avant
+    /// cette reprise la portent encore d'ici (<see cref="DownloadService.DoneTracksOf"/>). Vide pour
+    /// un élément qui n'a encore rien acquis ;
     /// null pour un album entier terminé repris d'un fichier antérieur à ce champ (toutes ses pistes,
     /// voir QueueFileEntry), et pour les autres sortes d'éléments. Jamais modifiée en place :
     /// remplacée d'un bloc, sous le verrou du service, par le worker pendant le passage.</summary>
@@ -127,6 +129,7 @@ public class DownloadService
     private readonly ILogger<DownloadService> _logger;
     private readonly DownloadLogStore _logStore;
     private readonly DownloadQueueStore _queueStore;
+    private readonly LibraryService _library;
 
     // ─── État partagé ───
     // Un seul verrou pour la file, les Lane et les index dérivés. Le rendu ne lit que des
@@ -140,6 +143,9 @@ public class DownloadService
     // « propriétaire|url » : deux utilisateurs peuvent demander le même album.
     private readonly HashSet<string> _activeUrls = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _doneUrls = new(StringComparer.OrdinalIgnoreCase);
+    // Pistes seules de la file, par compte, terminées avant la création de sa bibliothèque : la
+    // reprise ne les a pas rangées, leur album étant inconnu, elles restent donc lues ici. Sous _gate.
+    private readonly Dictionary<string, HashSet<int>> _legacyTracks = new(StringComparer.Ordinal);
 
     // Trois portées d'annulation, trois gestes distincts :
     //   _appCts           → l'application s'arrête (docker stop) : on abandonne tout, immédiatement
@@ -244,7 +250,7 @@ public class DownloadService
         public string SessionId { get; } = Guid.NewGuid().ToString("N")[..8];
     }
 
-    public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, DownloadLogStore logStore, DownloadQueueStore queueStore, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
+    public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, DownloadLogStore logStore, DownloadQueueStore queueStore, LibraryService library, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
     {
         _api = api;
         _settings = settings;
@@ -255,6 +261,7 @@ public class DownloadService
         _logger = logger;
         _logStore = logStore;
         _queueStore = queueStore;
+        _library = library;
 
         _appCt = _appCts.Token;
         // Sans cela, `docker stop` attendrait le délai de grâce complet pendant qu'un téléchargement
@@ -271,6 +278,16 @@ public class DownloadService
         RestoreLogs();
         RestoreQueue();
 
+        // Bibliothèque après la file, dont elle est reprise au premier démarrage, et avant que les
+        // files ne repartent : une piste obtenue tout de suite trouve sa bibliothèque chargée. Les
+        // index sont refaits ensuite, les anciennes pistes seules dépendant de la date de reprise.
+        _library.Restore(_users.All().Select(a => a.Id), QueueSnapshot);
+        lock (_gate)
+        {
+            RebuildIndexesLocked();
+            if (_api.IsLoggedIn) StartPendingLanesLocked();
+        }
+
         // Connexion Qobuz établie ou rétablie (démarrage, page de connexion, connexion du compte) :
         // les files qui attendaient repartent.
         _api.CredentialsChanged += OnQobuzCredentialsChanged;
@@ -279,8 +296,9 @@ public class DownloadService
     /// <summary>
     /// File de chaque compte telle qu'elle était à l'arrêt précédent. Un élément resté « en cours »
     /// repasse en attente et reprendra depuis le début ; les éléments d'un compte supprimé entre-temps
-    /// ne sont pas chargés. Les files ne repartent que si le compte Qobuz est connecté : sinon chaque
-    /// élément échouerait. Program.cs rétablit cette connexion avant de construire ce service.
+    /// ne sont pas chargés. Les files repartent ensuite, dans le constructeur, une fois la
+    /// bibliothèque chargée, et seulement si le compte Qobuz est connecté : sinon chaque élément
+    /// échouerait. Program.cs rétablit cette connexion avant de construire ce service.
     /// </summary>
     private void RestoreQueue()
     {
@@ -312,7 +330,6 @@ public class DownloadService
                 _dirtyQueues.Add(owner);
             }
             RebuildIndexesLocked();
-            if (_api.IsLoggedIn) StartPendingLanesLocked();
         }
         if (restored.Count > 0) ScheduleQueueSave();
     }
@@ -452,9 +469,10 @@ public class DownloadService
 
     /// <summary>
     /// Pistes de cet album déjà acquises par ce compte, parmi <paramref name="trackIds"/> (celles de sa
-    /// liste dans la Recherche) : par l'élément de l'album, ou par un élément « piste » à part. Tiré de
-    /// la file seule, pas du disque : un fichier effacé depuis reste compté, un fichier posé à la main
-    /// ne l'est pas, et un élément retiré de la file n'est plus compté.
+    /// liste dans la Recherche ou la Bibliothèque). Source : la bibliothèque, pour que les deux pages
+    /// ne se contredisent pas, et qu'« Effacer les terminés » n'efface pas les marques ; un album
+    /// retiré de la bibliothèque perd les siennes. S'y ajoutent les pistes seules de la file
+    /// terminées avant la création de la bibliothèque, que la reprise n'a pas pu ranger.
     /// </summary>
     public IReadOnlySet<int> DoneTracksOf(string ownerId, string albumId, IReadOnlyCollection<int> trackIds)
     {
@@ -462,31 +480,31 @@ public class DownloadService
         if (trackIds.Count == 0) return done;
         var wanted = trackIds.ToHashSet();
 
+        if (_library.FindAlbum(ownerId, albumId) is { } entry)
+        {
+            // Album repris entier : toutes ses pistes, identifiants inconnus.
+            if (entry.AllTracks) return wanted;
+            foreach (var id in entry.TrackIds)
+                if (wanted.Contains(id)) done.Add(id);
+        }
+
         lock (_gate)
         {
-            foreach (var it in _queue)
-            {
-                if (it.OwnerId != ownerId) continue;
-
-                IReadOnlyList<int>? acquired;
-                if (it.Kind == "album" && string.Equals(it.RefId, albumId, StringComparison.OrdinalIgnoreCase))
-                {
-                    // null : album entier terminé, repris d'un fichier antérieur (voir DoneTrackIds).
-                    if (it.DoneTrackIds == null) return wanted;
-                    acquired = it.DoneTrackIds;
-                }
-                else if (it.Kind == "track")
-                {
-                    acquired = it.DoneTrackIds;
-                }
-                else continue;
-
-                if (acquired == null) continue;
-                foreach (var id in acquired)
-                    if (wanted.Contains(id)) done.Add(id);
-            }
+            if (_legacyTracks.TryGetValue(ownerId, out var legacy))
+                foreach (var id in wanted)
+                    if (legacy.Contains(id)) done.Add(id);
         }
         return done;
+    }
+
+    /// <summary>Piste déjà acquise, pour la mention des résultats de pistes de la Recherche : mêmes
+    /// sources que <see cref="DoneTracksOf"/>. <paramref name="albumId"/> peut manquer.</summary>
+    public bool IsTrackDone(string ownerId, string? albumId, int trackId)
+    {
+        if (!string.IsNullOrEmpty(albumId) && _library.FindAlbum(ownerId, albumId) is { } entry
+            && (entry.AllTracks || entry.TrackIds.Contains(trackId)))
+            return true;
+        lock (_gate) return _legacyTracks.TryGetValue(ownerId, out var legacy) && legacy.Contains(trackId);
     }
 
     private static string Key(string ownerId, string url) => $"{ownerId}|{url}";
@@ -843,8 +861,8 @@ public class DownloadService
 
     /// <summary>
     /// À la suppression d'un compte : ses éléments disparaissent, celui en cours est annulé (il quitte
-    /// la file à sa fin), son journal est vidé, et ses fichiers de journal et de file sont supprimés.
-    /// Les fichiers déjà téléchargés ne sont pas touchés.
+    /// la file à sa fin), son journal est vidé, et ses fichiers de journal, de file et de bibliothèque
+    /// sont supprimés. Les fichiers déjà téléchargés ne sont pas touchés.
     /// </summary>
     public void RemoveAllFor(string ownerId)
     {
@@ -863,6 +881,7 @@ public class DownloadService
         try { cts?.Cancel(); } catch (ObjectDisposedException) { }
         // Sans attendre la rafale suivante : la file du compte ne doit pas lui survivre.
         SaveQueues();
+        _library.RemoveAllFor(ownerId);
         RaiseQueueChanged(ownerId);
     }
 
@@ -883,10 +902,23 @@ public class DownloadService
     {
         _activeUrls.Clear();
         _doneUrls.Clear();
+        _legacyTracks.Clear();
+        var cutoffs = new Dictionary<string, DateTime>(StringComparer.Ordinal);
         foreach (var it in _queue)
         {
             if (!it.IsFinished) _activeUrls.Add(Key(it.OwnerId, it.Url));
             else if (it.Status == QueueItemStatus.Completed) _doneUrls.Add(Key(it.OwnerId, it.Url));
+
+            if (it.Kind == "track" && it.IsFinished && it.DoneTrackIds is { Count: > 0 } acquired)
+            {
+                // Verrou de la bibliothèque pris sous _gate : elle n'appelle jamais ce service.
+                if (!cutoffs.TryGetValue(it.OwnerId, out var cutoff))
+                    cutoffs[it.OwnerId] = cutoff = _library.ImportedAt(it.OwnerId);
+                if ((it.FinishedAt ?? it.EnqueuedAt) > cutoff) continue;
+                if (!_legacyTracks.TryGetValue(it.OwnerId, out var set))
+                    _legacyTracks[it.OwnerId] = set = new HashSet<int>();
+                set.UnionWith(acquired);
+            }
         }
     }
 
@@ -1333,8 +1365,10 @@ public class DownloadService
 
                 await DownloadTrackToFileAsync(run, "album", album, trackInfo, downloadPath, null);
                 // Retour normal : fichier écrit, ou déjà présent en mode « ignorer ». Une piste en
-                // échec lève, n'est pas retenue, et l'album continue avec la suivante.
+                // échec lève, n'est pas retenue, et l'album continue avec la suivante. La
+                // bibliothèque la retient pour tous les chemins : album, discographie, label, favoris.
                 RecordTrackDone(record, track.Id);
+                _library.RecordAlbumTrack(run.Lane.OwnerId, album, track.Id);
             }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
@@ -1376,6 +1410,8 @@ public class DownloadService
         await DownloadArtworkAsync(run, downloadPath, album);
         await DownloadTrackToFileAsync(run, "track", album, track, downloadPath, null);
         RecordTrackDone(record, track.Id);
+        // Rangée dans son album, pour une piste seule comme pour une piste favorite.
+        _library.RecordAlbumTrack(run.Lane.OwnerId, album, track.Id);
         DeleteTempArtwork(run);
     }
 
@@ -1429,6 +1465,8 @@ public class DownloadService
 
                 await DownloadArtworkAsync(run, downloadPath, album);
                 await DownloadTrackToFileAsync(run, "playlist", album, item, downloadPath, playlist);
+                // Comptée pour la playlist, dont elle rejoint le dossier, pas pour son album.
+                _library.RecordPlaylistTrack(run.Lane.OwnerId, playlist, item.Id);
                 DeleteTempArtwork(run);
             }
             catch (OperationCanceledException) { throw; }

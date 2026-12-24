@@ -438,5 +438,6 @@
   "users.error.folderConfig": "Le dossier ne peut pas se trouver dans le répertoire de configuration.",
   "users.error.lastAdmin": "Il doit rester au moins un administrateur.",
   "users.error.self": "Vous ne pouvez pas supprimer votre propre compte.",
-  "users.error.notFound": "Ce compte n'existe plus."
+  "users.error.notFound": "Ce compte n'existe plus.",
+  "library.progress": "{0} sur {1}"
 }

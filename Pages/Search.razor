@@ -2,6 +2,7 @@
 @page "/search"
 @inject QobuzApiService Api
 @inject DownloadService Download
+@inject LibraryService Library
 @inject SettingsService Settings
 @inject SearchStateStore States
 @inject AppGuardService Guard
@@ -103,7 +104,7 @@
                         <div class="rm">@track.Performer?.Name &middot; @track.Album?.Title</div>
                         <div class="r-format">
                             @(track.MaximumBitDepth)bit/@(track.MaximumSamplingRate)kHz
-                            @if (Download.IsDone(_me, trackUrl))
+                            @if (Download.IsTrackDone(_me, track.Album?.Id, trackId))
                             {
                                 <span class="r-etat">&middot; @Loc["queue.doneMark"]</span>
                             }
@@ -277,6 +278,7 @@
         // « déjà téléchargé » ne se rafraîchiraient quand un élément se termine. S'abonner en plus
         // à OnProgressChanged redessinerait cette page à chaque bloc téléchargé, pour rien.
         Download.OnQueueChanged += OnQueueChanged;
+        Library.Changed += OnLibraryChanged;
 
         // La recherche précédente est restituée : son mur de pochettes aussi.
         UpdateAmbiance();
@@ -310,7 +312,7 @@
         var url = AlbumUrl(id);
         var selected = _selectedAlbums.Contains(id);
         var queued = Download.IsQueued(_me, url);
-        var done = Download.IsDone(_me, url);
+        var owned = OwnedMark(id);
         var title = album.Title + (album.Version != null ? $" ({album.Version})" : "");
         var img = album.Image;
         var open = _tracksAlbumId == id;
@@ -334,9 +336,9 @@
                 <div class="alb-sous">@album.ReleaseDateOriginal &middot; @Loc.P("search.trackCount", album.TracksCount)</div>
                 <div class="alb-format">
                     @(album.MaximumBitDepth)bit/@(album.MaximumSamplingRate)kHz
-                    @if (done)
+                    @if (owned != null)
                     {
-                        <span class="r-etat">&middot; @Loc["queue.doneMark"]</span>
+                        <span class="r-etat">&middot; @owned</span>
                     }
                 </div>
             </div>
@@ -480,11 +482,27 @@
     private static string ThumbSrcSet(QobuzImage img) =>
         string.IsNullOrEmpty(img.Small) ? $"{img.Thumbnail} 50w" : $"{img.Thumbnail} 50w, {img.Small} 230w";
 
+    // Mention d'un album d'après la bibliothèque, pour que les deux pages ne se contredisent pas :
+    // « Déjà téléchargé » s'il est complet, sinon ce qui en est obtenu (« 3 sur 12 », ou « 3 pistes »
+    // tant que son total n'est pas connu). Rien pour un album absent ou retiré de la bibliothèque.
+    private string? OwnedMark(string albumId)
+    {
+        var entry = Library.FindAlbum(_me, albumId);
+        if (entry == null) return null;
+        if (entry.IsComplete) return Loc["queue.doneMark"];
+        return entry.TrackTotal > 0
+            ? Loc.T("library.progress", entry.Obtained, entry.TrackTotal)
+            : Loc.P("search.trackCount", entry.Obtained);
+    }
+
     // Seule sa propre file grise ou coche les boutons : ignorer celles des autres.
     private void OnQueueChanged(string? ownerId)
     {
         if (ownerId == null || ownerId == _me) InvokeAsync(() => { RefreshDoneTracks(); StateHasChanged(); });
     }
+
+    // Les mentions « Déjà téléchargé » viennent de la bibliothèque : elles suivent ses changements.
+    private void OnLibraryChanged(string ownerId) => OnQueueChanged(ownerId);
 
     // Sur le circuit (ouverture de la liste, ou OnQueueChanged via InvokeAsync), comme tout ce qui lit
     // _tracksAlbum.
@@ -500,6 +518,7 @@
     {
         base.Dispose();
         Download.OnQueueChanged -= OnQueueChanged;
+        Library.Changed -= OnLibraryChanged;
         Ambiance.Clear(this);
     }
 
