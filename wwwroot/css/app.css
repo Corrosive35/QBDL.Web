@@ -266,8 +266,6 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     --bg-secondary: var(--t2-verre);
     --bg-card: var(--t2-verre-fort);
     --bg-input: var(--t2-verre);
-    --text-secondary: var(--t2-texte-2);
-    --accent-hover: var(--t2-texte-2);
     --scrollbar: var(--t2-verre-fort);
 }
 
