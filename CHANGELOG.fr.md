@@ -26,6 +26,17 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
     bureau ne change pas.
   - Le changement de mot de passe revient sur Mon compte, les alertes d'abonnement mènent à
     Compte Qobuz, et « modifier dans les paramètres » de Téléchargement à Qualité et dossier.
+- **Noms des fichiers** : au repos, chaque modèle se lit en étiquettes (Artiste, Album, Année…)
+  autour de son texte libre ; un clic ou le focus le rend au champ texte `%…%`. Sous le champ
+  viennent les variables courantes pour ce modèle, puis « Toutes les variables » (l'ancienne liste,
+  repliée) : toucher une variable l'insère au curseur, là où elle était copiée. Les variantes du
+  contrôle parental gardent leur nom technique, et un `%Mot%` inconnu reste du texte simple. Les
+  champs portent le nom de ce qu'ils produisent (Dossier de l'artiste, Fichier de piste…).
+  - Un exemple en bas de la rubrique suit la frappe, sans enregistrer à chaque touche. Il prend le
+    dernier album terminé du compte, lu une fois à l'ouverture de la rubrique (4 secondes au plus),
+    ou un album inventé, présenté comme tel, s'il n'y en a pas ou que Qobuz ne répond pas ; pendant
+    la saisie du modèle des compilations, des playlists ou des CD, un cas inventé le montre.
+    L'exemple passe par le même code que le téléchargement et n'écrit rien sur le disque.
 
 ## [1.11.0] - 2026-12-22
 

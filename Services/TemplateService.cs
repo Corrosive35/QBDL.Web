@@ -65,6 +65,27 @@ public class TemplateService
     }
 
     /// <summary>
+    /// Chemin du fichier d'une piste : modèle de piste (ou de compilation, voir ApplyTemplate),
+    /// dossier de CD pour un album de plusieurs disques, extension de la qualité choisie. Partagé
+    /// par le téléchargement et l'exemple des Paramètres, qui doivent donner le même nom ; rien
+    /// n'est lu ni écrit sur le disque.
+    /// </summary>
+    public string TrackFilePath(string downloadPath, string downloadType, QobuzAlbum album, QobuzTrack track,
+        QobuzPlaylist? playlist, UserSettings s)
+    {
+        var trackTemplate = ApplyTemplate(s.TrackTemplate, album, track, playlist, s);
+        var filePath = Path.Combine(downloadPath, trackTemplate.TrimEnd() + s.AudioFormat);
+
+        if (track.PlaylistTrackId == null && downloadType != "track" && album.MediaCount > 1 && !string.IsNullOrEmpty(s.CdTemplate))
+        {
+            var cdDir = Regex.Replace(s.CdTemplate, "%DiscNumber%", track.MediaNumber.ToString(), RegexOptions.IgnoreCase);
+            filePath = Path.Combine(downloadPath, cdDir, trackTemplate.TrimEnd() + s.AudioFormat);
+        }
+
+        return filePath;
+    }
+
+    /// <summary>
     /// Remove path traversal sequences from a single path segment.
     /// Returns empty string if input was empty (intentionally blank template).
     /// Returns "_" only if input had content but became empty after sanitization.

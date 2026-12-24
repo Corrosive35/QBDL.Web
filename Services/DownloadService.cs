@@ -1543,14 +1543,8 @@ public class DownloadService
         var l = run.L;
         var ct = run.Ct;
 
-        var trackTemplate = _templates.ApplyTemplate(s.TrackTemplate, album, track, playlist, s);
-        var filePath = Path.Combine(downloadPath, trackTemplate.TrimEnd() + s.AudioFormat);
-
-        if (track.PlaylistTrackId == null && downloadType != "track" && album.MediaCount > 1 && !string.IsNullOrEmpty(s.CdTemplate))
-        {
-            var cdDir = Regex.Replace(s.CdTemplate, "%DiscNumber%", track.MediaNumber.ToString(), RegexOptions.IgnoreCase);
-            filePath = Path.Combine(downloadPath, cdDir, trackTemplate.TrimEnd() + s.AudioFormat);
-        }
+        // Même composition que l'exemple des Paramètres (TemplateService.TrackFilePath).
+        var filePath = _templates.TrackFilePath(downloadPath, downloadType, album, track, playlist, s);
 
         if (s.DuplicateFileMode == "skip" && System.IO.File.Exists(filePath))
         {

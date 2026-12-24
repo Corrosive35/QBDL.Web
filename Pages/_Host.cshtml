@@ -215,6 +215,27 @@
         window.scrollToBottom = function (el) {
             if (el) el.scrollTop = el.scrollHeight;
         };
+
+        // Champs de modèle des Paramètres (TemplateField.razor). Curseur en fin de champ à
+        // l'ouverture, si le champ a toujours le focus.
+        window.qbdlxTplCaretEnd = function (el) {
+            if (!el || document.activeElement !== el) return;
+            var n = el.value.length;
+            el.setSelectionRange(n, n);
+        };
+
+        // Variable insérée au curseur, à la place de la sélection. Les événements input puis
+        // change passent par Blazor comme une frappe suivie d'une validation : l'exemple suit et
+        // le modèle est enregistré.
+        window.qbdlxTplInsert = function (el, text) {
+            if (!el) return;
+            var start = typeof el.selectionStart === "number" ? el.selectionStart : el.value.length;
+            var end = typeof el.selectionEnd === "number" ? el.selectionEnd : start;
+            el.focus();
+            el.setRangeText(text, start, end, "end");
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+        };
     </script>
 </body>
 </html>

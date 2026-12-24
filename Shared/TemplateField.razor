@@ -1,0 +1,182 @@
+@inherits LocalizedComponentBase
+@inject IJSRuntime JS
+
+@* Champ de modèle (Paramètres → Noms des fichiers). Au repos, le modèle se lit en étiquettes : les
+   variables connues sous leur nom, le reste en texte. Au clic ou au focus, il redevient le champ
+   texte %…% : pas de contenteditable, dont le curseur, la sélection et l'annulation varient d'un
+   navigateur à l'autre.
+   Le champ texte reste toujours dans la page, transparent et par-dessus les étiquettes au repos :
+   le toucher l'active directement, et le clavier du téléphone s'ouvre sans attendre le serveur. *@
+<div class="form-group tpl-champ">
+    <label for="@_id">@Label</label>
+    <div class="tpl-boite @(_editing ? "edition" : null)" @onfocusin="FocusIn" @onfocusout="FocusOut">
+        <input type="text" id="@_id" class="tpl-saisie" @ref="_input" value="@_draft"
+               @onfocus="Edit" @oninput="OnInput" @onchange="OnChange"
+               spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" />
+        @if (!_editing)
+        {
+            @* Doublon visuel du champ, que les lecteurs d'écran ignorent : ils lisent le champ. *@
+            <div class="tpl-vue" aria-hidden="true">
+                @if (_pieces.Count == 0)
+                {
+                    <span class="tpl-vide">@Loc["settings.templates.empty"]</span>
+                }
+                @foreach (var p in _pieces)
+                {
+                    @if (p.Variable is { } v)
+                    {
+                        <span class="tpl-etiquette @(v.LabelKey == null ? "tech" : null)">@NameOf(v)</span>
+                    }
+                    else
+                    {
+                        <span class="tpl-texte">@p.Text</span>
+                    }
+                }
+            </div>
+        }
+        else
+        {
+            @* mousedown sans effet : toucher une variable laisse le focus (et le clavier du
+               téléphone) dans le champ, et l'insertion se fait au curseur. *@
+            <div class="tpl-variables" @onmousedown:preventDefault="true">
+                <div class="tpl-pastilles">
+                    @foreach (var v in _common)
+                    {
+                        <button type="button" class="tpl-pastille" title="@v.Token" @onclick="() => Insert(v)">@NameOf(v)</button>
+                    }
+                    <button type="button" class="tpl-pastille tpl-toutes" aria-expanded='@(_all ? "true" : "false")'
+                            @onclick="() => _all = !_all">@Loc["settings.templates.varsToggle"]</button>
+                </div>
+                @if (_all)
+                {
+                    <div class="tpl-liste">
+                        @foreach (var section in TemplateVariables.Sections)
+                        {
+                            @if (section.Folded)
+                            {
+                                <details class="template-subsection">
+                                    <summary>@Loc[section.TitleKey]</summary>
+                                    <div class="template-tokens">
+                                        @foreach (var v in section.Variables)
+                                        {
+                                            <button type="button" class="token @(v.LabelKey == null ? "tech" : null)" title="@v.Token"
+                                                    @onclick="() => Insert(v)">@NameOf(v)</button>
+                                        }
+                                    </div>
+                                </details>
+                            }
+                            else
+                            {
+                                <div class="template-section">
+                                    <div class="template-section-title">@Loc[section.TitleKey]</div>
+                                    <div class="template-tokens">
+                                        @foreach (var v in section.Variables)
+                                        {
+                                            <button type="button" class="token @(v.LabelKey == null ? "tech" : null)" title="@v.Token"
+                                                    @onclick="() => Insert(v)">@NameOf(v)</button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>Modèle enregistré.</summary>
+    [Parameter] public string? Value { get; set; }
+
+    /// <summary>Enregistrement : à l'événement change (sortie du champ, Entrée) et à chaque
+    /// insertion d'une variable, jamais à chaque touche.</summary>
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>Chaque frappe, pour l'exemple, qui suit sans rien enregistrer.</summary>
+    [Parameter] public EventCallback<string> DraftChanged { get; set; }
+
+    /// <summary>Passage en saisie : l'exemple montre le cas de ce champ.</summary>
+    [Parameter] public EventCallback Activated { get; set; }
+
+    /// <summary>Variables proposées sous le champ, avant « Toutes les variables ».</summary>
+    [Parameter] public IReadOnlyList<string> Common { get; set; } = Array.Empty<string>();
+
+    private readonly string _id = "tpl-" + Guid.NewGuid().ToString("N")[..8];
+    private ElementReference _input;
+    private bool _editing;
+    private bool _all;
+    private bool _leaving;
+    private bool _caretPending;
+    private string _draft = "";
+    private List<TemplateVariables.Piece> _pieces = new();
+    private List<TemplateVariables.Variable> _common = new();
+
+    protected override void OnParametersSet()
+    {
+        // Pendant la saisie, le brouillon prime : un rendu du parent ne doit pas effacer la frappe.
+        if (!_editing) _draft = Value ?? "";
+        _pieces = TemplateVariables.Split(Value);
+        _common = Common.Select(t => TemplateVariables.Find(t)).OfType<TemplateVariables.Variable>().ToList();
+    }
+
+    private string NameOf(TemplateVariables.Variable v) => v.LabelKey is { } key ? Loc[key] : v.Name;
+
+    private async Task Edit()
+    {
+        if (_editing) return;
+        _editing = true;
+        _all = false;
+        _draft = Value ?? "";
+        _caretPending = true;
+        await Activated.InvokeAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_caretPending || !_editing) return;
+        _caretPending = false;
+        // Touché au repos, le curseur tombe à un endroit du texte %…% invisible, sans rapport
+        // avec les étiquettes : il part en fin de champ.
+        try { await JS.InvokeVoidAsync("qbdlxTplCaretEnd", _input); }
+        catch (JSDisconnectedException) { /* circuit fermé pendant le rendu */ }
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        _draft = e.Value?.ToString() ?? "";
+        await DraftChanged.InvokeAsync(_draft);
+    }
+
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        _draft = e.Value?.ToString() ?? "";
+        await ValueChanged.InvokeAsync(_draft);
+    }
+
+    private async Task Insert(TemplateVariables.Variable v)
+    {
+        // Le script insère au curseur puis émet input et change : l'exemple suit et le modèle est
+        // enregistré, comme après une frappe.
+        try { await JS.InvokeVoidAsync("qbdlxTplInsert", _input, v.Token); }
+        catch (JSDisconnectedException) { /* circuit fermé */ }
+    }
+
+    private void FocusIn() => _leaving = false;
+
+    private async Task FocusOut()
+    {
+        // Passer du champ à une variable au clavier donne focusout puis focusin, qui annule la
+        // sortie : elle attend donc un instant avant de rendre les étiquettes.
+        _leaving = true;
+        await Task.Delay(150);
+        if (!_leaving) return;
+        _leaving = false;
+        _editing = false;
+        _all = false;
+        _draft = Value ?? "";
+    }
+}

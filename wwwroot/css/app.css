@@ -123,7 +123,7 @@ html { -webkit-tap-highlight-color: transparent; }
 /* L'habillage ne se sélectionne pas : un clic glissé ne surligne plus les commandes. Le contenu
    (titres, artistes, textes) reste sélectionnable pour être copié. */
 :is(.sidebar, .tabbar, .search-tabs, button, .btn, .lnk, .ic, .bdg, .nav-badge, .tab-badge,
-    .section-head, .lang-switch, .token, .template-help-toggle, .template-subsection > summary) {
+    .section-head, .lang-switch, .token, .tpl-pastille, .template-subsection > summary) {
     -webkit-user-select: none;
     user-select: none;
 }
@@ -1140,42 +1140,7 @@ select {
     color: var(--t2-action-texte);
 }
 
-/* Template Help */
-.template-help {
-    background: var(--t2-verre);
-    border: none;
-    border-radius: 18px;
-    overflow: hidden;
-}
-
-.template-help-toggle {
-    padding: 12px 16px;
-    cursor: pointer;
-    color: var(--t2-texte);
-    font-size: 0.9em;
-    font-weight: 600;
-    list-style: none;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.template-help-toggle::before {
-    content: "\25B6";
-    font-size: 0.65em;
-    transition: transform 0.2s;
-}
-
-.template-help[open] > .template-help-toggle::before {
-    transform: rotate(90deg);
-}
-
-.template-help-toggle:hover { color: var(--t2-texte-2); }
-
-.template-help-content {
-    padding: 4px 14px 14px;
-}
-
+/* Liste « Toutes les variables » des champs de modèle (TemplateField.razor). */
 .template-section {
     margin-bottom: 12px;
 }
@@ -1239,13 +1204,6 @@ select {
 }
 
 .token:active { background: var(--t2-action); color: var(--t2-action-texte); }
-
-.template-hint {
-    font-size: 0.75em;
-    color: var(--text-secondary);
-    margin-top: 10px;
-    font-style: italic;
-}
 
 /* ── Commandes communes ─────────────────────────────────────────────────────── */
 /* Lien d'action souligné (« Effacer le journal », « En lot »…). */
@@ -1828,6 +1786,122 @@ select {
     .reglages-retour:active { background: var(--t2-survol); }
 }
 
+/* Rubrique Noms des fichiers (FileNamesSection.razor, TemplateField.razor). */
+.reglages-intro {
+    max-width: 64ch;
+    margin: -8px 0 24px;
+    color: var(--t2-texte-2);
+    line-height: 1.5;
+}
+
+.tpl-champs .form-group { margin-bottom: 20px; }
+
+.tpl-boite { position: relative; }
+
+/* Même boîte au repos et en saisie : un rectangle arrondi plutôt qu'une pilule, pour que les
+   étiquettes puissent passer à la ligne sans changer de forme. */
+/* .tpl-boite devant : la règle générale input[type="text"] est plus précise qu'une classe seule. */
+.tpl-boite .tpl-saisie,
+.tpl-vue { border-radius: 16px; }
+
+.tpl-boite .tpl-saisie { font-family: var(--t2-mono); font-size: 13.5px; }
+
+/* Au repos, le champ texte reste là, transparent, par-dessus les étiquettes : le toucher l'active
+   directement. Les étiquettes en donnent la hauteur. */
+.tpl-boite:not(.edition) .tpl-saisie {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    height: 100%;
+    opacity: 0;
+    cursor: text;
+}
+
+.tpl-vue {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 4px;
+    min-height: var(--t2-cible);
+    padding: 6px 8px;
+    background: var(--t2-verre);
+    border: 1px solid transparent;
+    color: var(--t2-texte);
+    font: 400 var(--t2-taille-texte)/1.25 var(--t2-texte-police);
+}
+
+/* Le focus va au champ transparent : la boîte visible en porte la marque. */
+.tpl-boite:not(.edition):focus-within .tpl-vue { border-color: var(--t2-texte); }
+
+.tpl-etiquette {
+    padding: 5px 10px;
+    border-radius: var(--t2-rayon-vignette);
+    background: var(--t2-verre-fort);
+    font-weight: 500;
+}
+
+/* Variantes du contrôle parental : nom technique, en chasse fixe comme dans le champ. */
+.tpl-etiquette.tech { font: 500 12.5px/1.25 var(--t2-mono); }
+
+.tpl-texte { white-space: pre-wrap; color: var(--t2-texte-2); }
+.tpl-vide { padding: 0 10px; color: var(--t2-texte-2); }
+
+.tpl-variables { margin-top: 10px; }
+.tpl-pastilles { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.tpl-pastille {
+    min-height: 36px;
+    padding: 0 14px;
+    border: none;
+    border-radius: var(--t2-rayon-pilule);
+    background: var(--t2-verre);
+    box-shadow: var(--t2-reflet);
+    color: var(--t2-texte);
+    cursor: pointer;
+    font: 500 var(--t2-taille-2)/1.2 var(--t2-texte-police);
+    transition: background .15s, color .15s;
+}
+
+@media (hover: hover) {
+    .tpl-pastille:hover { background: var(--t2-verre-fort); }
+}
+
+.tpl-toutes[aria-expanded="true"] { background: var(--t2-action); color: var(--t2-action-texte); }
+
+.tpl-liste {
+    max-height: 340px;
+    margin-top: 12px;
+    padding: 12px 14px 4px;
+    overflow-y: auto;
+    border-radius: 18px;
+    background: var(--t2-verre);
+}
+
+/* Noms lisibles dans la police du texte ; les noms techniques gardent la chasse fixe de .token. */
+.tpl-liste .token:not(.tech) { font: 500 12.5px var(--t2-texte-police); }
+
+/* Exemple : arbre en chasse fixe, noms produits par les modèles en vert, séparateurs et
+   extensions en blanc. Défilement horizontal plutôt qu'un retour à la ligne qui casserait l'arbre. */
+.tpl-exemple {
+    margin-top: 28px;
+    padding: 20px 22px;
+    border-radius: 18px;
+    background: var(--t2-console);
+    box-shadow: inset 0 0 0 1px var(--t2-filet);
+}
+
+.tpl-exemple-titre { margin-bottom: 12px; font: 600 var(--t2-taille-texte)/1.3 var(--t2-texte-police); }
+
+.tpl-arbre {
+    overflow-x: auto;
+    white-space: pre;
+    color: var(--t2-texte);
+    font: 400 13px/1.8 var(--t2-mono);
+}
+
+.tpl-arbre-trait { color: var(--t2-texte-2); }
+.tpl-arbre-nom { color: var(--t2-etat-termine); }
+
 /* ── Utilisateurs ─────────────────────────────────────────────────────────── */
 .users-page > h3 {
     font: 600 var(--t2-taille-page)/1.1 var(--t2-titre);
@@ -2325,6 +2399,7 @@ select {
 @media (hover: none) {
     .btn { min-height: var(--t2-cible); }
     .token { padding: 6px 10px; }
+    .tpl-pastille { min-height: var(--t2-cible); }
 
     .btn-primary:hover:not(:disabled) { background: var(--t2-action); }
     .btn-secondary:hover:not(:disabled) { background: var(--t2-verre); }
@@ -2339,7 +2414,6 @@ select {
     .now-card:hover { background: var(--t2-verre); }
     .user-label-alert:hover { background: var(--t2-action); }
     .lang-switch button:not(.active):hover { color: var(--t2-texte-2); }
-    .template-help-toggle:hover { color: var(--t2-texte); }
     .token:hover {
         border-color: transparent;
         color: var(--t2-texte);
@@ -2360,7 +2434,7 @@ select {
     .nav-link:not(.active):active { background: var(--t2-survol); color: var(--t2-texte); }
     .search-tab:active:not(:disabled),
     .lang-switch button:not(.active):active { color: var(--t2-texte); }
-    .template-help-toggle:active { color: var(--t2-texte-2); }
+    .tpl-pastille:not([aria-expanded="true"]):active { background: var(--t2-verre-fort); }
     .artist-toggle:active { background: var(--t2-survol); }
     .log-toggle:active { background: var(--t2-survol); }
     .quality-btn:not(.active):active { background: var(--t2-verre-fort); }

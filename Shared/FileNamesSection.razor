@@ -1,0 +1,334 @@
+@inherits LocalizedComponentBase
+@inject AppGuardService Guard
+@inject UserStore Users
+@inject TemplateService Templates
+@inject DownloadService Download
+@inject QobuzApiService Api
+
+@* Rubrique Noms des fichiers : un champ par modèle, puis un exemple calculé par le même code que le
+   téléchargement (TemplateService.CreatePath et TrackFilePath). L'exemple suit la frappe sans rien
+   enregistrer, et n'écrit rien sur le disque. *@
+<p class="reglages-intro">@Loc["settings.names.intro"]</p>
+
+<div class="tpl-champs">
+    @foreach (var entry in Fields)
+    {
+        <TemplateField @key="entry.Id" Label="@Loc[entry.LabelKey]" Value="@entry.Get(S)" Common="entry.Common"
+                       ValueChanged="@((string v) => Save(entry, v))"
+                       DraftChanged="@((string v) => _drafts[entry.Id] = v)"
+                       Activated="@(() => _active = entry)" />
+    }
+</div>
+
+@{ var example = BuildExample(); }
+<div class="tpl-exemple">
+    <h5 class="tpl-exemple-titre">@example.Title</h5>
+    @if (example.Lines.Count > 0)
+    {
+        <div class="tpl-arbre">
+            <div>@example.Root</div>
+            @foreach (var line in example.Lines)
+            {
+                <div><span class="tpl-arbre-trait">@line.Prefix</span><span class="tpl-arbre-nom">@line.Name</span>@line.Suffix</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    // Cas que montre l'exemple : celui du champ en cours. Les compilations, les playlists et les
+    // albums de plusieurs CD ont chacun leur cas inventé ; les autres champs prennent le dernier
+    // album terminé du compte, ou un album inventé à défaut.
+    private enum Case { Album, Compilation, Playlist, Discs }
+
+    private sealed record Field(string Id, string LabelKey, Func<UserSettings, string> Get,
+        Action<UserSettings, string> Set, string[] Common, Case Case);
+
+    // Ordre et clés de l'ancienne page. Le modèle Favoris n'a pas d'effet sur le téléchargement :
+    // il garde son champ, sans variable proposée ni cas d'exemple.
+    private static readonly Field[] Fields =
+    {
+        new("artist", "settings.templates.artist", s => s.ArtistTemplate, (s, v) => s.ArtistTemplate = v,
+            new[] { "%ArtistName%", "%AlbumGenre%", "%Label%" }, Case.Album),
+        new("album", "settings.templates.album", s => s.AlbumTemplate, (s, v) => s.AlbumTemplate = v,
+            new[] { "%AlbumTitle%", "%Year%", "%Label%", "%AlbumGenre%", "%FormatWithQuality%" }, Case.Album),
+        new("track", "settings.templates.track", s => s.TrackTemplate, (s, v) => s.TrackTemplate = v,
+            new[] { "%TrackNumber%", "%TrackTitle%", "%TrackArtist%", "%ArtistName%" }, Case.Album),
+        new("vaTrack", "settings.templates.vaTrack", s => s.VaTrackTemplate, (s, v) => s.VaTrackTemplate = v,
+            new[] { "%TrackNumber%", "%TrackArtist%", "%TrackTitle%", "%AlbumTitle%" }, Case.Compilation),
+        new("playlist", "settings.templates.playlist", s => s.PlaylistTemplate, (s, v) => s.PlaylistTemplate = v,
+            new[] { "%PlaylistTitle%", "%PlaylistID%", "%FormatWithQuality%" }, Case.Playlist),
+        new("favorites", "settings.templates.favorites", s => s.FavoritesTemplate, (s, v) => s.FavoritesTemplate = v,
+            Array.Empty<string>(), Case.Album),
+        new("cd", "settings.templates.cd", s => s.CdTemplate, (s, v) => s.CdTemplate = v,
+            new[] { "%DiscNumber%" }, Case.Discs),
+    };
+
+    private UserSettings S => Guard.Settings;
+
+    // Modèles en cours de frappe, par champ : l'exemple les essaie sur une copie des réglages.
+    private readonly Dictionary<string, string> _drafts = new();
+    private Field? _active;
+
+    // Dernier album terminé du compte, lu une fois à l'ouverture de la rubrique.
+    private QueueItem? _lastItem;
+    private QobuzAlbum? _lastAlbum;
+    private bool _loading;
+    private bool _disposed;
+
+    private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(4);
+
+    protected override void OnInitialized()
+    {
+        if (Guard.Account is { } account)
+        {
+            _lastItem = Download.QueueViewFor(account.Id, DownloadService.QueueMaxFinished).Finished
+                .FirstOrDefault(i => i.Kind == "album" && i.Status == QueueItemStatus.Completed);
+        }
+        _loading = _lastItem != null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Après le prérendu seulement : la page ne l'attend pas, et un Qobuz lent ou injoignable
+        // laisse la place à l'album inventé au bout de quelques secondes.
+        if (!firstRender || _lastItem == null) return;
+
+        QobuzAlbum? album = null;
+        try
+        {
+            var read = Api.GetAlbumAsync(_lastItem.RefId);
+            // Une lecture abandonnée finit seule ; son erreur éventuelle est observée ici.
+            _ = read.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+            if (await Task.WhenAny(read, Task.Delay(LoadTimeout)) == read)
+                album = await read;
+        }
+        catch (Exception)
+        {
+            // Hors connexion, compte Qobuz absent ou album retiré : l'album inventé prend le relais.
+        }
+
+        if (_disposed) return;
+        _lastAlbum = album?.Tracks?.Items.Count > 0 ? album : null;
+        _loading = false;
+        StateHasChanged();
+    }
+
+    public override void Dispose()
+    {
+        _disposed = true;
+        base.Dispose();
+    }
+
+    private void Save(Field entry, string value)
+    {
+        entry.Set(S, value);
+        _drafts.Remove(entry.Id);
+        Users.Save();
+    }
+
+    // ─── Exemple ───
+
+    private sealed record Line(string Prefix, string Name, string Suffix);
+
+    private sealed record Example(string Title, string Root, List<Line> Lines);
+
+    private sealed class Node
+    {
+        public string Name = "";
+        public bool IsFile;
+        public readonly List<Node> Children = new();
+    }
+
+    private Example BuildExample()
+    {
+        var s = S.Copy();
+        foreach (var entry in Fields)
+            if (_drafts.TryGetValue(entry.Id, out var draft)) entry.Set(s, draft);
+
+        var root = (s.DownloadLocation ?? "").TrimEnd('/') + "/";
+        var shown = _active?.Case ?? Case.Album;
+
+        if (shown == Case.Album && _loading)
+            return new Example(Loc["settings.names.example.loading"], root, new List<Line>());
+
+        QobuzPlaylist? playlist = null;
+        string titleKey;
+        List<(QobuzAlbum Album, QobuzTrack Track)> items;
+        switch (shown)
+        {
+            case Case.Compilation:
+                titleKey = "settings.names.example.compilation";
+                items = Made.Compilation();
+                break;
+            case Case.Playlist:
+                titleKey = "settings.names.example.playlist";
+                playlist = Made.Playlist;
+                items = Made.PlaylistItems(s.UseItemPosInPlaylist);
+                break;
+            case Case.Discs:
+                titleKey = "settings.names.example.discs";
+                items = Made.TwoDiscs();
+                break;
+            default:
+                titleKey = _lastAlbum != null ? "settings.names.example.last" : "settings.names.example.made";
+                items = _lastAlbum != null ? FirstTracks(_lastAlbum) : Made.Album();
+                break;
+        }
+
+        var files = new List<string>();
+        try
+        {
+            // Mêmes appels que DownloadService : dossier de l'élément, puis chemin de chaque piste.
+            var kind = playlist != null ? "playlist" : "album";
+            foreach (var (album, track) in items)
+            {
+                var folder = Templates.CreatePath(s.DownloadLocation ?? "", s.ArtistTemplate, s.AlbumTemplate,
+                    playlist != null ? s.PlaylistTemplate : null, album, playlist != null ? track : null, playlist, s);
+                files.Add(Path.GetRelativePath(s.DownloadLocation ?? "", Templates.TrackFilePath(folder, kind, album, track, playlist, s)));
+            }
+        }
+        catch (Exception)
+        {
+            // Dossier de téléchargement vide ou invalide : le téléchargement échouerait de même.
+            return new Example(Loc["settings.names.example.unavailable"], root, new List<Line>());
+        }
+
+        return new Example(Loc[titleKey], root, Tree(files));
+    }
+
+    /// <summary>Deux pistes de l'album : les deux premières, ou la première de chacun des deux
+    /// premiers CD, pour montrer leurs dossiers.</summary>
+    private static List<(QobuzAlbum, QobuzTrack)> FirstTracks(QobuzAlbum album)
+    {
+        var tracks = album.Tracks?.Items ?? new List<QobuzTrack>();
+        var picked = album.MediaCount > 1
+            ? tracks.GroupBy(t => t.MediaNumber).Take(2).Select(g => g.First())
+            : tracks.Take(2);
+        return picked.Select(t => (album, t)).ToList();
+    }
+
+    /// <summary>Arbre des chemins relatifs au dossier de téléchargement, en lignes ├ └ │.</summary>
+    private static List<Line> Tree(List<string> files)
+    {
+        var top = new Node();
+        foreach (var file in files)
+        {
+            var parts = file.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var node = top;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                bool isFile = i == parts.Length - 1;
+                var child = node.Children.FirstOrDefault(c => c.Name == parts[i] && c.IsFile == isFile);
+                if (child == null)
+                {
+                    child = new Node { Name = parts[i], IsFile = isFile };
+                    node.Children.Add(child);
+                }
+                node = child;
+            }
+        }
+
+        var lines = new List<Line>();
+        Walk(top, "");
+        return lines;
+
+        void Walk(Node node, string indent)
+        {
+            for (int i = 0; i < node.Children.Count; i++)
+            {
+                var child = node.Children[i];
+                bool last = i == node.Children.Count - 1;
+                var name = child.Name;
+                var suffix = "/";
+                if (child.IsFile)
+                {
+                    suffix = Path.GetExtension(name);
+                    name = name[..^suffix.Length];
+                }
+                lines.Add(new Line(indent + (last ? "└ " : "├ "), name, suffix));
+                Walk(child, indent + (last ? "   " : "│  "));
+            }
+        }
+    }
+
+    /// <summary>Albums, pistes et playlist inventés : aucun nom réel, aucune pochette.</summary>
+    private static class Made
+    {
+        private static QobuzAlbum NewAlbum(string id, string title, string artist, string date, int tracks,
+            int discs, int bits, double khz, string genre) => new()
+        {
+            Id = id,
+            Title = title,
+            Artist = new QobuzPerformer { Name = artist },
+            Artists = new List<QobuzArtistRole> { new QobuzArtistRole { Name = artist, Roles = new List<string> { "main-artist" } } },
+            Genre = new QobuzGenre { Name = genre },
+            Label = new QobuzLabel { Name = "Studio Exemple" },
+            ReleaseDateOriginal = date,
+            UPC = "0000000000000",
+            Copyright = $"\u2117 {date[..4]} Studio Exemple",
+            ProductType = "album",
+            TracksCount = tracks,
+            MediaCount = discs,
+            MaximumBitDepth = bits,
+            MaximumSamplingRate = khz,
+        };
+
+        private static QobuzTrack NewTrack(int id, int number, string title, string artist, QobuzAlbum album,
+            int disc = 1) => new()
+        {
+            Id = id,
+            TrackNumber = number,
+            MediaNumber = disc,
+            Title = title,
+            Performer = new QobuzPerformer { Name = artist },
+            Composer = new QobuzComposer { Name = artist },
+            ISRC = $"XX0000000{id % 1000:000}",
+            MaximumBitDepth = album.MaximumBitDepth,
+            MaximumSamplingRate = album.MaximumSamplingRate,
+        };
+
+        public static List<(QobuzAlbum, QobuzTrack)> Album()
+        {
+            var a = NewAlbum("exemple1", "Lignes de nuit", "Orchestre Imaginaire", "2026-03-13", 12, 1, 24, 96, "Jazz");
+            return new() { (a, NewTrack(101, 1, "Dernier métro", "Orchestre Imaginaire", a)),
+                           (a, NewTrack(102, 2, "Quai numéro neuf", "Orchestre Imaginaire", a)) };
+        }
+
+        // « Various Artists » : TemplateService passe alors au modèle des compilations.
+        public static List<(QobuzAlbum, QobuzTrack)> Compilation()
+        {
+            var a = NewAlbum("exemple2", "Heures creuses", "Various Artists", "2025-06-20", 16, 1, 16, 44.1, "Pop");
+            return new() { (a, NewTrack(201, 1, "Terre battue", "Les Fictifs", a)),
+                           (a, NewTrack(202, 2, "Ligne claire", "Duo Fantôme", a)) };
+        }
+
+        public static List<(QobuzAlbum, QobuzTrack)> TwoDiscs()
+        {
+            var a = NewAlbum("exemple3", "Grand large", "Quatuor Témoin", "2024-11-08", 18, 2, 24, 192, "Ambient");
+            return new() { (a, NewTrack(301, 1, "Ouverture", "Quatuor Témoin", a, disc: 1)),
+                           (a, NewTrack(302, 1, "Retour au port", "Quatuor Témoin", a, disc: 2)) };
+        }
+
+        public static readonly QobuzPlaylist Playlist = new() { Id = 1234567, Name = "Trajets du soir", TracksCount = 2 };
+
+        // Comme DownloadService : la position dans la playlist remplace le numéro si l'option le demande.
+        public static List<(QobuzAlbum, QobuzTrack)> PlaylistItems(bool usePosition)
+        {
+            var a = NewAlbum("exemple1", "Lignes de nuit", "Orchestre Imaginaire", "2026-03-13", 12, 1, 24, 96, "Jazz");
+            var b = NewAlbum("exemple4", "Bleu de travail", "Marge", "2023-02-17", 10, 1, 16, 44.1, "Pop");
+            var first = NewTrack(103, 7, "Contre-jour", "Orchestre Imaginaire", a);
+            var second = NewTrack(401, 3, "Heure bleue", "Marge", b);
+            first.PlaylistTrackId = 1;
+            first.Position = 1;
+            second.PlaylistTrackId = 2;
+            second.Position = 2;
+            if (usePosition)
+            {
+                first.TrackNumber = first.Position;
+                second.TrackNumber = second.Position;
+            }
+            return new() { (a, first), (b, second) };
+        }
+    }
+}

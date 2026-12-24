@@ -65,4 +65,8 @@ public class UserSettings
     public bool UseItemPosInPlaylist { get; set; }
     public bool LogFailedDownloads { get; set; } = true;
     public string DuplicateFileMode { get; set; } = "skip"; // skip, rename, overwrite
+
+    /// <summary>Copie superficielle, pour l'exemple des Paramètres : il essaie les modèles en
+    /// cours de frappe sans toucher aux réglages du compte. Une méthode n'est pas sérialisée.</summary>
+    public UserSettings Copy() => (UserSettings)MemberwiseClone();
 }

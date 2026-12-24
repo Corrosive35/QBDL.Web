@@ -23,6 +23,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     same back link. The desktop sidebar does not change.
   - The password change returns to My account, the subscription alerts lead to Qobuz account, and
     "change in settings" on Downloads to Quality and folder.
+- **File names**: at rest, each template reads as labels (Artist, Album, Year…) around its free
+  text; a click or focus turns it back into the `%…%` text field. Under the field come the usual
+  variables for that template, then "All variables" (the former list, folded): touching one inserts
+  it at the cursor, where it used to be copied. Parental-advisory variants keep their technical
+  name, and an unknown `%Word%` stays plain text. Fields are named after what they produce (Artist
+  folder, Track file…).
+  - An example at the bottom of the section follows typing, without saving at each key. It uses
+    the account's latest finished album, read once when the section opens (4 seconds at most), or
+    a made-up album, said as such, when there is none or Qobuz cannot be reached; while the
+    compilation, playlist or disc template is being edited, a made-up case shows it. The example
+    goes through the same code as downloads and writes nothing to disk.
 
 ## [1.11.0] - 2026-12-22
 

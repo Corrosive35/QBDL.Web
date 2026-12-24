@@ -7,7 +7,6 @@
 @inject AppGuardService Guard
 @inject QobuzApiService Api
 @inject DownloadService Download
-@inject IJSRuntime JS
 @inject NavigationManager Nav
 @inherits LocalizedComponentBase
 
@@ -152,152 +151,7 @@
                 break;
 
             case "noms":
-                <div class="reglages-bloc">
-                    <div class="settings-grid">
-                        <div class="form-group">
-                            <label>@Loc["settings.templates.artist"]</label>
-                            <input type="text" @bind="S.ArtistTemplate" @bind:after="Save" />
-                        </div>
-                        <div class="form-group">
-                            <label>@Loc["settings.templates.album"]</label>
-                            <input type="text" @bind="S.AlbumTemplate" @bind:after="Save" />
-                        </div>
-                        <div class="form-group">
-                            <label>@Loc["settings.templates.track"]</label>
-                            <input type="text" @bind="S.TrackTemplate" @bind:after="Save" />
-                        </div>
-                        <div class="form-group">
-                            <label>@Loc["settings.templates.vaTrack"]</label>
-                            <input type="text" @bind="S.VaTrackTemplate" @bind:after="Save" />
-                        </div>
-                        <div class="form-group">
-                            <label>@Loc["settings.templates.playlist"]</label>
-                            <input type="text" @bind="S.PlaylistTemplate" @bind:after="Save" />
-                        </div>
-                        <div class="form-group">
-                            <label>@Loc["settings.templates.favorites"]</label>
-                            <input type="text" @bind="S.FavoritesTemplate" @bind:after="Save" />
-                        </div>
-                        <div class="form-group">
-                            <label>@Loc["settings.templates.cd"]</label>
-                            <input type="text" @bind="S.CdTemplate" @bind:after="Save" />
-                        </div>
-                    </div>
-
-                    <details class="template-help" style="margin-top:16px;">
-                        <summary class="template-help-toggle">@Loc["settings.templates.varsToggle"]</summary>
-                        <div class="template-help-content">
-
-                            <div class="template-section">
-                                <div class="template-section-title">@Loc["settings.templates.section.release"]</div>
-                                <div class="template-tokens">
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumID%")'>%AlbumID%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumURL%")'>%AlbumURL%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumGenre%")'>%AlbumGenre%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumComposer%")'>%AlbumComposer%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumTitle%")'>%AlbumTitle%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%Label%")'>%Label%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%Copyright%")'>%Copyright%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%UPC%")'>%UPC%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%ReleaseDate%")'>%ReleaseDate%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%Year%")'>%Year%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%ReleaseType%")'>%ReleaseType%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%ArtistName%")'>%ArtistName%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%Format%")'>%Format%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%FormatWithQuality%")'>%FormatWithQuality%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%FormatWithHiResQuality%")'>%FormatWithHiResQuality%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%BitDepth%")'>%BitDepth%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%SampleRate%")'>%SampleRate%</button>
-                                </div>
-                            </div>
-
-                            <details class="template-subsection">
-                                <summary>@Loc["settings.templates.section.parentalRelease"]</summary>
-                                <div class="template-tokens">
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPA%")'>%AlbumPA%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAShort%")'>%AlbumPAShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifEx%")'>%AlbumPAifEx%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifExShort%")'>%AlbumPAifExShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifCl%")'>%AlbumPAifCl%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifClShort%")'>%AlbumPAifClShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAEnclosed%")'>%AlbumPAEnclosed%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAEnclosed[]%")'>%AlbumPAEnclosed[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAEnclosedShort%")'>%AlbumPAEnclosedShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAEnclosedShort[]%")'>%AlbumPAEnclosedShort[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifExEnclosed%")'>%AlbumPAifExEnclosed%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifExEnclosed[]%")'>%AlbumPAifExEnclosed[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifExEnclosedShort%")'>%AlbumPAifExEnclosedShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifExEnclosedShort[]%")'>%AlbumPAifExEnclosedShort[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifClEnclosed%")'>%AlbumPAifClEnclosed%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifClEnclosed[]%")'>%AlbumPAifClEnclosed[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifClEnclosedShort%")'>%AlbumPAifClEnclosedShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%AlbumPAifClEnclosedShort[]%")'>%AlbumPAifClEnclosedShort[]%</button>
-                                </div>
-                            </details>
-
-                            <div class="template-section">
-                                <div class="template-section-title">@Loc["settings.templates.section.track"]</div>
-                                <div class="template-tokens">
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackArtist%")'>%TrackArtist%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackComposer%")'>%TrackComposer%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackID%")'>%TrackID%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackNumber%")'>%TrackNumber%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackTitle%")'>%TrackTitle%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%ISRC%")'>%ISRC%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackFormat%")'>%TrackFormat%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackFormatWithQuality%")'>%TrackFormatWithQuality%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackFormatWithHiResQuality%")'>%TrackFormatWithHiResQuality%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackBitDepth%")'>%TrackBitDepth%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackSampleRate%")'>%TrackSampleRate%</button>
-                                </div>
-                            </div>
-
-                            <details class="template-subsection">
-                                <summary>@Loc["settings.templates.section.parentalTrack"]</summary>
-                                <div class="template-tokens">
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPA%")'>%TrackPA%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAShort%")'>%TrackPAShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifEx%")'>%TrackPAifEx%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifExShort%")'>%TrackPAifExShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifCl%")'>%TrackPAifCl%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifClShort%")'>%TrackPAifClShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAEnclosed%")'>%TrackPAEnclosed%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAEnclosed[]%")'>%TrackPAEnclosed[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAEnclosedShort%")'>%TrackPAEnclosedShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAEnclosedShort[]%")'>%TrackPAEnclosedShort[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifExEnclosed%")'>%TrackPAifExEnclosed%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifExEnclosed[]%")'>%TrackPAifExEnclosed[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifExEnclosedShort%")'>%TrackPAifExEnclosedShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifExEnclosedShort[]%")'>%TrackPAifExEnclosedShort[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifClEnclosed%")'>%TrackPAifClEnclosed%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifClEnclosed[]%")'>%TrackPAifClEnclosed[]%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifClEnclosedShort%")'>%TrackPAifClEnclosedShort%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%TrackPAifClEnclosedShort[]%")'>%TrackPAifClEnclosedShort[]%</button>
-                                </div>
-                            </details>
-
-                            <div class="template-section">
-                                <div class="template-section-title">@Loc["settings.templates.section.playlist"]</div>
-                                <div class="template-tokens">
-                                    <button type="button" class="token" @onclick='() => CopyToken("%PlaylistID%")'>%PlaylistID%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%PlaylistTitle%")'>%PlaylistTitle%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%Format%")'>%Format%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%FormatWithQuality%")'>%FormatWithQuality%</button>
-                                    <button type="button" class="token" @onclick='() => CopyToken("%FormatWithHiResQuality%")'>%FormatWithHiResQuality%</button>
-                                </div>
-                            </div>
-
-                            <div class="template-section">
-                                <div class="template-section-title">@Loc["settings.templates.section.cd"]</div>
-                                <div class="template-tokens">
-                                    <button type="button" class="token" @onclick='() => CopyToken("%DiscNumber%")'>%DiscNumber%</button>
-                                </div>
-                            </div>
-
-                            <div class="template-hint">@Loc["settings.templates.hint"]</div>
-                        </div>
-                    </details>
-                </div>
+                <FileNamesSection />
                 break;
 
             case "tags":
@@ -435,18 +289,11 @@
     </section>
 </div>
 
-@if (_showCopied)
-{
-    <div class="toast-notification">@Loc.T("settings.copied", _copiedToken)</div>
-}
-
 @code {
     // S : réglages de téléchargement de l'utilisateur connecté. A : le compte Qobuz de l'instance,
     // partagé par tous.
     private UserSettings S => Guard.Settings;
     private Models.AppSettings A => SettingsSvc.Settings;
-    private bool _showCopied;
-    private string _copiedToken = "";
     private bool _refreshing;
     private string _accountMessage = "";
     private bool _confirmDisconnect;
@@ -625,22 +472,5 @@
         });
         Api.SetCredentials("", "", "");
         Nav.NavigateTo("/login", forceLoad: true);
-    }
-
-    private async Task CopyToken(string token)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("copyToClipboard", token);
-        }
-        catch { }
-
-        _copiedToken = token;
-        _showCopied = true;
-        StateHasChanged();
-
-        await Task.Delay(1500);
-        _showCopied = false;
-        StateHasChanged();
     }
 }
