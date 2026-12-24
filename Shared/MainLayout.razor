@@ -154,6 +154,9 @@ else
                             <span class="nav-badge">@remaining</span>
                         }
                     </NavLink>
+                    <NavLink class="nav-link" href="/bibliotheque">
+                        <NavIcon Name="library" /><span>@Loc["nav.library"]</span>
+                    </NavLink>
                     <NavLink class="nav-link" href="/settings">
                         <NavIcon Name="settings" /><span>@Loc["nav.settings"]</span>
                     </NavLink>
@@ -189,8 +192,12 @@ else
                     </span>
                     <span class="tab-label">@Loc["nav.download"]</span>
                 </NavLink>
+                <NavLink class="tab" href="/bibliotheque">
+                    <span class="tab-icon"><NavIcon Name="library" /></span>
+                    <span class="tab-label">@Loc["nav.library"]</span>
+                </NavLink>
                 @* Pas d'onglet Utilisateurs : la page s'ouvre depuis la liste des Paramètres, dont
-                   l'onglet reste allumé sur /users. Un onglet de plus couperait « Téléchargement ». *@
+                   l'onglet reste allumé sur /users. Un cinquième onglet couperait « Téléchargement ». *@
                 <NavLink class="@(OnUsersPage ? "tab active" : "tab")" href="/settings">
                     <span class="tab-icon"><NavIcon Name="settings" /></span>
                     <span class="tab-label">@Loc["nav.settings"]</span>

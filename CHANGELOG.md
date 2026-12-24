@@ -35,6 +35,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   called complete until it is opened or downloaded again, and the queue's single tracks and
   playlists are not taken. An emptied library keeps its file, so this does not happen again.
   Deleting an account deletes its library file; downloaded files are never touched.
+- **Library page** (`/bibliotheque`), in the menu between Download and Settings, on desktop and
+  on phone: albums and playlists as a grid or a list, filtered by artist or album (accents and
+  case ignored), with All, Complete and Incomplete capsules and their counts. An album reads
+  "Downloaded", "3 of 12" when only some tracks were obtained, or "3 tracks" while its total is
+  unknown. Sorted by recently added (grouped by month, in the account's language), artist or
+  album; sort and view are kept for the visit, without a new saved setting. Shown in slices of 60
+  with "Show more" and covers loaded lazily, so that thousands of albums stay fluid. The page
+  feeds the background wall with its covers and follows the account's appearance, text size and
+  compact lists included. An empty library says what will show there, and that the page does not
+  read the disk. On a phone, each tab is as wide as its label: the four fit at 360 px.
 
 ### Changed
 - **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality

@@ -1,0 +1,284 @@
+@page "/bibliotheque"
+@using System.Globalization
+@inject LibraryService Library
+@inject AppGuardService Guard
+@inject QobuzApiService Api
+@inject NavigationManager Nav
+@inject AmbianceService Ambiance
+@inject LibraryViewState View
+@inherits LocalizedComponentBase
+
+@* Bibliothèque : albums et playlists dont le compte a obtenu des pistes, tirés des téléchargements
+   (LibraryService), jamais du disque. Filtre, capsules et tri sont calculés ici, côté serveur ;
+   l'affichage se fait par tranches, pour rester fluide avec des milliers d'albums sur le circuit. *@
+<h3 class="biblio-titre">@Loc["library.title"]</h3>
+
+@if (_entries.Count == 0)
+{
+    <div class="biblio-vide">
+        <p>@Loc["library.empty"]</p>
+        <p class="biblio-vide-note">@Loc["library.emptyNote"]</p>
+    </div>
+}
+else
+{
+    <div class="search-field biblio-filtre">
+        <NavIcon Name="search" />
+        <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off"
+               aria-label='@Loc["library.filter"]' placeholder='@Loc["library.filter"]'
+               @bind="_filter" @bind:event="oninput" @bind:after="Recompute" />
+    </div>
+
+    <div class="biblio-barre">
+        <div class="biblio-capsules" role="group" aria-label='@Loc["library.show"]'>
+            @foreach (var (show, key, count) in Capsules)
+            {
+                var on = _show == show;
+                <button type="button" class="biblio-capsule @(on ? "on" : null)" aria-pressed='@(on ? "true" : "false")'
+                        @onclick="() => SetShow(show)">
+                    <span>@Loc[key]</span><span class="biblio-nombre">@count</span>
+                </button>
+            }
+        </div>
+        <div class="biblio-outils">
+            <select class="sort-select" aria-label='@Loc["library.sort"]' @bind="View.Sort" @bind:after="Recompute">
+                <option value="@LibrarySort.Recent">@Loc["library.sort.recent"]</option>
+                <option value="@LibrarySort.Artist">@Loc["library.sort.artist"]</option>
+                <option value="@LibrarySort.Album">@Loc["library.sort.album"]</option>
+            </select>
+            <div class="biblio-vues" role="group" aria-label='@Loc["library.view"]'>
+                <button type="button" class="ic @(View.Grid ? "on" : null)" aria-pressed='@(View.Grid ? "true" : "false")'
+                        aria-label='@Loc["library.view.grid"]' title='@Loc["library.view.grid"]' @onclick="() => SetGrid(true)">
+                    <NavIcon Name="grid" />
+                </button>
+                <button type="button" class="ic @(View.Grid ? null : "on")" aria-pressed='@(View.Grid ? "false" : "true")'
+                        aria-label='@Loc["library.view.list"]' title='@Loc["library.view.list"]' @onclick="() => SetGrid(false)">
+                    <NavIcon Name="list" />
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (_shown.Count == 0)
+    {
+        <p class="search-status" role="status">@Loc["library.noMatch"]</p>
+    }
+    else
+    {
+        @foreach (var group in Groups())
+        {
+            <section class="biblio-groupe" @key="group.Key" aria-label="@group.Title">
+                @if (group.Title != null)
+                {
+                    <h4 class="biblio-mois">@group.Title</h4>
+                }
+                @if (View.Grid)
+                {
+                    <div class="alb-grid biblio-grille">
+                        @foreach (var entry in group.Entries)
+                        {
+                            @(Card(entry))
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="row-list biblio-liste">
+                        @foreach (var entry in group.Entries)
+                        {
+                            @(Row(entry))
+                        }
+                    </div>
+                }
+            </section>
+        }
+
+        @if (_shown.Count > _limit)
+        {
+            <div class="biblio-plus">
+                <button type="button" class="btn btn-secondary" @onclick="More">
+                    @Loc.P("library.more", _shown.Count - _limit)
+                </button>
+            </div>
+        }
+    }
+}
+
+@code {
+    // Tranche affichée, puis chaque « Afficher plus » : de quoi remplir quelques écrans de grille
+    // sans envoyer des milliers de cartes au navigateur d'un coup.
+    private const int Slice = 60;
+
+    private enum Show { All, Complete, Incomplete }
+
+    private sealed record Group(string Key, string? Title, IReadOnlyList<LibraryEntry> Entries);
+
+    private string _me = "";
+    private IReadOnlyList<LibraryEntry> _entries = Array.Empty<LibraryEntry>();
+    private string _filter = "";
+    private Show _show = Show.All;
+    private List<LibraryEntry> _matching = new();
+    private List<LibraryEntry> _shown = new();
+    private int _limit = Slice;
+
+    private IEnumerable<(Show Show, string Key, int Count)> Capsules => new[]
+    {
+        (Show.All, "library.show.all", _matching.Count),
+        (Show.Complete, "library.show.complete", _matching.Count(e => e.IsComplete)),
+        (Show.Incomplete, "library.show.incomplete", _matching.Count(e => e.IsIncomplete)),
+    };
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _me = Guard.UserId;
+        if (!Api.IsLoggedIn) { Nav.NavigateTo("/login"); return; }
+        Library.Changed += OnLibraryChanged;
+        _entries = Library.Entries(_me);
+        Recompute();
+    }
+
+    // Depuis les workers de téléchargement : retour sur le circuit avant de toucher à l'état.
+    private void OnLibraryChanged(string ownerId)
+    {
+        if (ownerId != _me) return;
+        InvokeAsync(() =>
+        {
+            _entries = Library.Entries(_me);
+            Update(keepLimit: true);
+            StateHasChanged();
+        });
+    }
+
+    // Nom unique (pas de surcharge) : utilisé tel quel par @bind:after.
+    private void Recompute() => Update(keepLimit: false);
+
+    // Filtre (titre et artiste, sans accents ni casse), capsule puis tri. Une nouvelle demande
+    // repart de la première tranche ; une entrée arrivée pendant la lecture garde la tranche ouverte.
+    private void Update(bool keepLimit)
+    {
+        var query = LibraryEntry.Fold(_filter.Trim());
+        _matching = query.Length == 0
+            ? _entries.ToList()
+            : _entries.Where(e => e.SearchText.Contains(query, StringComparison.Ordinal)).ToList();
+
+        IEnumerable<LibraryEntry> shown = _show switch
+        {
+            Show.Complete => _matching.Where(e => e.IsComplete),
+            Show.Incomplete => _matching.Where(e => e.IsIncomplete),
+            _ => _matching
+        };
+
+        var compare = CultureInfo.CurrentCulture.CompareInfo;
+        int Text(string? a, string? b) => compare.Compare(a ?? "", b ?? "", CompareOptions.IgnoreCase);
+        var list = shown.ToList();
+        switch (View.Sort)
+        {
+            case LibrarySort.Artist:
+                list.Sort((a, b) => Text(a.Artist ?? a.Title, b.Artist ?? b.Title) is var c && c != 0 ? c : Text(a.Title, b.Title));
+                break;
+            case LibrarySort.Album:
+                list.Sort((a, b) => Text(a.Title, b.Title) is var c && c != 0 ? c : Text(a.Artist, b.Artist));
+                break;
+            default:
+                list.Sort((a, b) => b.LastAt.CompareTo(a.LastAt));
+                break;
+        }
+        _shown = list;
+        if (!keepLimit) _limit = Slice;
+
+        // Mur du fond : les pochettes de ce que montre la page, dans son ordre.
+        Ambiance.SetCovers(this, _shown.Select(e => e.Image));
+    }
+
+    private void SetShow(Show show)
+    {
+        _show = show;
+        Recompute();
+    }
+
+    private void SetGrid(bool grid) => View.Grid = grid;
+
+    private void More() => _limit += Slice;
+
+    // Tranche affichée, en groupes : par mois de dernière acquisition pour « Ajout récent », dans la
+    // langue du compte ; d'un seul tenant pour les tris par nom.
+    private IEnumerable<Group> Groups()
+    {
+        var slice = _shown.Take(_limit).ToList();
+        if (View.Sort != LibrarySort.Recent)
+        {
+            yield return new Group("all", null, slice);
+            yield break;
+        }
+
+        var culture = CultureInfo.CurrentCulture;
+        foreach (var month in slice.GroupBy(e => { var d = e.LastAt.ToLocalTime(); return (d.Year, d.Month); }))
+        {
+            var title = new DateTime(month.Key.Year, month.Key.Month, 1).ToString("MMMM yyyy", culture);
+            title = title.Length > 0 ? char.ToUpper(title[0], culture) + title[1..] : title;
+            yield return new Group($"{month.Key.Year}-{month.Key.Month}", title, month.ToList());
+        }
+    }
+
+    private static string HrefOf(LibraryEntry e) =>
+        e.Kind == LibraryEntry.PlaylistKind
+            ? "/bibliotheque/playlist/" + Uri.EscapeDataString(e.Id)
+            : "/bibliotheque/" + Uri.EscapeDataString(e.Id);
+
+    // Identifiant de la carte : le focus y revient à la fermeture du panneau de l'album.
+    private static string CardId(LibraryEntry e) => "biblio-" + e.Kind + "-" + e.Id;
+
+    private string SubtitleOf(LibraryEntry e) => e.Artist ?? Loc["library.playlist"];
+
+    // Carte de la grille : toute la carte ouvre l'album. Pochette en chargement différé, carré
+    // réservé par le CSS (aspect-ratio) : la grille ne saute pas.
+    private RenderFragment Card(LibraryEntry e) =>
+        @<a class="alb biblio-carte" href="@HrefOf(e)" id="@CardId(e)" @key="e.Key">
+            <div class="alb-cov">
+                @if (e.Image != null)
+                {
+                    <img src="@e.Image" width="230" height="230" alt="" loading="lazy" decoding="async" />
+                }
+            </div>
+            <div class="alb-meta">
+                <div class="alb-titre" title="@e.Title">@e.Title</div>
+                <div class="alb-sous">@SubtitleOf(e)</div>
+                @(Status(e))
+            </div>
+        </a>;
+
+    // Ligne de la liste : vignette, titre et artiste, puis l'état.
+    private RenderFragment Row(LibraryEntry e) =>
+        @<a class="r biblio-ligne" href="@HrefOf(e)" id="@CardId(e)" @key="e.Key">
+            <span class="vg" style="width:48px;height:48px">
+                @if (e.Image != null)
+                {
+                    <img src="@e.Image" width="48" height="48" alt="" loading="lazy" decoding="async" />
+                }
+            </span>
+            <div class="r-text">
+                <div class="rt" title="@e.Title">@e.Title</div>
+                <div class="rm">@SubtitleOf(e)</div>
+            </div>
+            @(Status(e))
+        </a>;
+
+    // Complet, « 3 sur 12 » (un constat, sans mot d'erreur), ou « 3 pistes » tant que le total
+    // n'est pas connu : ni complet ni incomplet.
+    private RenderFragment Status(LibraryEntry e)
+    {
+        if (e.IsComplete)
+            return @<div class="biblio-etat complet"><NavIcon Name="check" /><span>@Loc["library.complete"]</span></div>;
+        if (e.TrackTotal > 0)
+            return @<div class="biblio-etat partiel"><i class="biblio-demi" aria-hidden="true"></i><span>@Loc.T("library.progress", e.Obtained, e.TrackTotal)</span></div>;
+        return @<div class="biblio-etat"><span>@Loc.P("search.trackCount", e.Obtained)</span></div>;
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        Library.Changed -= OnLibraryChanged;
+        Ambiance.Clear(this);
+    }
+}

@@ -81,6 +81,7 @@
     --t2-etat-termine: #6EE7A0;                /* terminé : vert */
     --t2-etat-echec: #FF8A80;                  /* échec : rouge clair, texte et contour */
     --t2-etat-annule: #A9ADB8;                 /* annulé : gris, barré */
+    --t2-etat-partiel: #FFD166;                /* bibliothèque : album obtenu en partie, jaune */
 
     /* Anciennes variables, remappées sur les jetons T2 ; quelques règles s'en servent encore. */
     --bg-primary: var(--t2-nuit);
@@ -517,9 +518,11 @@ input:focus-visible, textarea:focus-visible { outline: none; }
    Masquée au bureau ; affichée sous 768px (cf. Responsive). */
 .tabbar { display: none; }
 
+/* Largeur selon le libellé, et non quatre parts égales : à 360 px de large, « Recherche,
+   Téléchargement, Bibliothèque, Paramètres » demandent 277 px sur 312, quand un quart (78 px)
+   couperait « Téléchargement » (83 px). La place restante est partagée. */
 .tab {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
     min-height: 52px;
     border-radius: 24px;
     display: flex;
@@ -529,7 +532,8 @@ input:focus-visible, textarea:focus-visible { outline: none; }
     gap: 4px;
     padding: 0 2px;
     color: var(--t2-texte-2);
-    /* 10,5 px : « Téléchargement » doit tenir dans un quart d'écran de téléphone. */
+    /* 10,5 px, sans suivre la taille du texte du compte : les quatre libellés doivent tenir sur
+       une ligne à 360 px de large. */
     font: 500 10.5px/1.1 var(--t2-texte-police);
     text-decoration: none;
 }
@@ -2171,6 +2175,122 @@ select {
 @media (hover: none) {
     .app-segment { min-height: var(--t2-cible); }
     .app-segment:not(.on):active { background: var(--t2-survol); }
+}
+
+/* ── Bibliothèque ─────────────────────────────────────────────────────────── */
+.main-content > .biblio-titre { margin-bottom: 16px; }
+
+/* Champ de filtre sur toute la largeur, comme la barre de recherche mais sans limite. */
+.biblio-filtre { max-width: none; }
+
+/* Capsules à gauche, tri et vue à droite ; sur téléphone, le tri passe dessous, toujours visible. */
+.biblio-barre {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    margin: 18px 0 28px;
+}
+
+.biblio-capsules { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.biblio-capsule {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--t2-cible);
+    padding: 0 18px;
+    border: none;
+    border-radius: var(--t2-rayon-pilule);
+    background: var(--t2-verre);
+    box-shadow: var(--t2-reflet);
+    color: var(--t2-texte);
+    cursor: pointer;
+    font: 600 calc(14px * var(--t2-facteur))/1.2 var(--t2-texte-police);
+    white-space: nowrap;
+    transition: background .15s, color .15s;
+}
+
+/* Nombre en blanc plein : jamais de texte secondaire sur le verre fort du survol. */
+.biblio-nombre { font-weight: 500; font-variant-numeric: tabular-nums; }
+.biblio-capsule.on { background: var(--t2-action); color: var(--t2-action-texte); box-shadow: none; }
+
+@media (hover: hover) {
+    .biblio-capsule:not(.on):hover { background: var(--t2-verre-fort); }
+}
+
+.biblio-outils { display: flex; align-items: center; gap: 8px; }
+.biblio-outils .sort-select { min-height: var(--t2-cible); }
+.biblio-vues { display: flex; gap: 2px; }
+.biblio-vues .ic.on { background: var(--t2-verre-fort); color: var(--t2-texte); }
+
+.biblio-groupe + .biblio-groupe { margin-top: 40px; }
+
+.biblio-mois {
+    margin-bottom: 18px;
+    font: 600 var(--t2-taille-section)/1.2 var(--t2-titre);
+    letter-spacing: -.02em;
+}
+
+/* Carte et ligne : un lien vers l'album, sans soulignement ni couleur de lien. */
+.biblio-carte,
+.biblio-ligne { color: inherit; text-decoration: none; }
+.biblio-carte { border-radius: var(--t2-rayon-pochette); }
+
+@media (hover: hover) {
+    .biblio-ligne:hover { background: var(--t2-survol); }
+    .biblio-carte:hover .alb-cov { box-shadow: 0 22px 40px -18px rgba(0, 0, 0, .8), 0 0 0 2px var(--t2-texte); }
+}
+
+/* État : vert si complet, jaune « 3 sur 12 » si une partie seulement : un constat, sans mot
+   d'erreur ; texte secondaire tant que le total n'est pas connu. */
+.biblio-etat {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    color: var(--t2-texte-2);
+    font: 600 var(--t2-taille-2)/1.35 var(--t2-texte-police);
+    white-space: nowrap;
+}
+
+.biblio-etat .nav-icon { flex: none; width: 16px; height: 16px; }
+.biblio-etat.complet { color: var(--t2-etat-termine); }
+.biblio-etat.partiel { color: var(--t2-etat-partiel); }
+
+/* Demi-disque de « 3 sur 12 ». */
+.biblio-demi {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.biblio-ligne .biblio-etat { margin-top: 0; }
+
+/* Couleur marquée : sur le fond nu, le vert et le jaune descendent à 4,1 et 4,4:1 au pire (.32) ;
+   le libellé passe en blanc, l'icône garde la couleur de l'état. */
+#app.fond-marquee .biblio-etat:is(.complet, .partiel) > span { color: var(--t2-texte); }
+
+.biblio-plus { display: flex; justify-content: center; margin-top: 36px; }
+
+.biblio-vide { max-width: 560px; padding: 8px 0 24px; }
+.biblio-vide p { font: 400 calc(16px * var(--t2-facteur))/1.5 var(--t2-texte-police); }
+.biblio-vide .biblio-vide-note { margin-top: 10px; color: var(--t2-texte-2); font-size: var(--t2-taille-texte); }
+
+@media (max-width: 768px) {
+    .biblio-barre { margin: 14px 0 22px; }
+    .biblio-capsule { padding: 0 14px; }
+    .biblio-outils { width: 100%; justify-content: space-between; }
+    .biblio-groupe + .biblio-groupe { margin-top: 32px; }
+}
+
+@media (hover: none) {
+    .biblio-capsule:not(.on):active { background: var(--t2-verre-fort); }
+    .biblio-ligne:active { background: var(--t2-survol); }
 }
 
 /* ── Utilisateurs ─────────────────────────────────────────────────────────── */

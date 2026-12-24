@@ -40,6 +40,18 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   playlists de la file ne sont pas reprises. Une bibliothèque vidée garde son fichier : la reprise
   ne se refait pas. La suppression d'un compte supprime son fichier ; les fichiers téléchargés ne
   sont jamais touchés.
+- **Page Bibliothèque** (`/bibliotheque`), dans le menu entre Téléchargement et Paramètres, au
+  bureau comme sur téléphone : albums et playlists en grille ou en liste, filtrés par artiste ou
+  album (sans tenir compte des accents ni de la casse), avec les capsules Tout, Complets et
+  Incomplets et leurs nombres. Un album indique « Téléchargé », « 3 sur 12 » quand une partie
+  seulement des pistes est obtenue, ou « 3 pistes » tant que son total est inconnu. Tri par ajout
+  récent (groupé par mois, dans la langue du compte), artiste ou album ; tri et vue sont gardés
+  pendant la visite, sans nouveau réglage enregistré. Affichage par tranches de 60 avec « Afficher
+  plus » et pochettes chargées au fil du défilement, pour que des milliers d'albums restent fluides. La
+  page fournit ses pochettes au mur du fond et suit l'apparence du compte, taille du texte et
+  listes compactes comprises. Une bibliothèque vide dit ce qui s'affichera, et que la page ne lit
+  pas le disque. Sur téléphone, chaque onglet prend la largeur de son libellé : les quatre tiennent
+  à 360 px.
 
 ### Changed
 - **Paramètres en rubriques** : la page Paramètres devient une liste de rubriques (Compte Qobuz,

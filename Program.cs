@@ -68,6 +68,8 @@ builder.Services.AddSingleton<LocalizationService>();
 builder.Services.AddScoped<AppGuardService>();
 // Scoped : le mur de pochettes du fond suit la page affichée dans chaque onglet.
 builder.Services.AddScoped<AmbianceService>();
+// Scoped : tri et vue de la Bibliothèque, gardés le temps de la visite.
+builder.Services.AddScoped<LibraryViewState>();
 // Étranglement du déverrouillage : singleton, pour que le compteur ne soit pas remis à zéro
 // par l'ouverture d'un nouvel onglet.
 builder.Services.AddSingleton<AppAccessGate>();
