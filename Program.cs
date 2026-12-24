@@ -303,24 +303,24 @@ app.MapPost("/auth/password", async (HttpContext ctx, UserStore users, AppAccess
         return Results.Redirect("/");
 
     if (gate.IsLockedOut)
-        return Results.Redirect("/settings?pwd=throttled");
+        return Results.Redirect("/settings/mon-compte?pwd=throttled");
 
     // Compté comme un échec de connexion : une session laissée ouverte ne doit pas permettre
     // d'éprouver le mot de passe à volonté.
     if (!AppGuardService.VerifyPassword(current, user.PasswordHash))
     {
         gate.RegisterFailure();
-        return Results.Redirect($"/settings?pwd={(gate.IsLockedOut ? "throttled" : "bad")}");
+        return Results.Redirect($"/settings/mon-compte?pwd={(gate.IsLockedOut ? "throttled" : "bad")}");
     }
 
     if (next != confirm)
-        return Results.Redirect("/settings?pwd=mismatch");
+        return Results.Redirect("/settings/mon-compte?pwd=mismatch");
     if (users.SetPassword(user.Id, next) != null)
-        return Results.Redirect("/settings?pwd=empty");
+        return Results.Redirect("/settings/mon-compte?pwd=empty");
 
     // « user » est l'objet que SetPassword vient de modifier : le cachet porte le nouveau hachage.
     await SignInUserAsync(ctx, user);
-    return Results.Redirect("/settings?pwd=ok");
+    return Results.Redirect("/settings/mon-compte?pwd=ok");
 });
 
 app.MapPost("/auth/lock", async (HttpContext ctx) =>

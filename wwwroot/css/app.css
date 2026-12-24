@@ -332,7 +332,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 
 /* ── Bloc Session (SessionPanel.razor) ───────────────────────────────────────
-   Bas de la barre latérale au bureau ; bas des Paramètres sur mobile. */
+   Bas de la barre latérale au bureau ; sous la liste des Paramètres sur mobile. */
 .session { display: flex; flex-direction: column; gap: 12px; }
 
 .session-sidebar { padding: 16px 4px 0; border-top: 1px solid var(--t2-filet); }
@@ -1677,46 +1677,156 @@ select {
 .log-empty { color: var(--t2-texte-2); }
 
 /* ── Paramètres ───────────────────────────────────────────────────────────── */
-/* Sections en colonnes (3 au bureau, 2 en largeur moyenne, 1 sur mobile), séparées par un filet,
-   sans carte de verre : chacune reste d'un seul tenant (break-inside). */
-.settings-cols { column-gap: 44px; }
-
-@media (min-width: 900px) { .settings-cols { column-count: 2; } }
-@media (min-width: 1280px) { .settings-cols { column-count: 3; } }
-
-.settings-cols > .card {
-    break-inside: avoid;
-    margin: 0;
-    padding: 20px 0 12px;
-    border-radius: 0;
-    border-top: 1px solid var(--t2-filet);
-    background: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: none;
+/* Au bureau : liste des rubriques à gauche, rubrique à droite, sous le titre de la page. La liste
+   suit le défilement (sticky) : on change de rubrique sans remonter en haut d'une longue page. */
+.reglages {
+    display: grid;
+    grid-template-columns: minmax(190px, 230px) minmax(0, 820px);
+    grid-template-areas: "titre titre" "menu rubrique";
+    column-gap: 56px;
+    align-items: start;
 }
 
-.settings-cols > .card > .card-title {
+.reglages-titre {
+    grid-area: titre;
+    margin-bottom: 28px;
+    font: 600 var(--t2-taille-page)/1.1 var(--t2-titre);
+    letter-spacing: -.02em;
+}
+
+.reglages-menu-col { grid-area: menu; position: sticky; top: 0; }
+
+.reglages-menu { display: flex; flex-direction: column; gap: 2px; }
+
+.reglages-lien {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 16px;
+    color: var(--t2-texte-2);
+    font: 500 var(--t2-taille-texte) var(--t2-texte-police);
+    text-decoration: none;
+    transition: background .15s, color .15s;
+}
+
+/* Survol réservé aux pointeurs qui survolent : sur écran tactile, il resterait collé après l'appui. */
+@media (hover: hover) {
+    .reglages-lien:hover { background: var(--t2-survol); color: var(--t2-texte); }
+}
+
+.reglages-lien.active { background: var(--t2-verre-fort); color: var(--t2-texte); font-weight: 600; }
+.reglages-lien-nom { flex: 1 1 auto; min-width: 0; }
+
+/* Valeur rappelée, chevron, ligne Utilisateurs et retour : téléphone seulement (voir plus bas). */
+.reglages-lien-valeur,
+.reglages-lien .nav-icon,
+.reglages-lien-users,
+.reglages-retour { display: none; }
+
+.reglages-rubrique { grid-area: rubrique; min-width: 0; }
+
+.reglages-rubrique-titre {
+    margin-bottom: 20px;
+    font: 600 var(--t2-taille-album)/1.15 var(--t2-titre);
+    letter-spacing: -.02em;
+}
+
+/* Blocs d'une rubrique, séparés par un filet quand elle en compte plusieurs (Qualité et dossier). */
+.reglages-bloc + .reglages-bloc {
+    margin-top: 28px;
+    padding-top: 22px;
+    border-top: 1px solid var(--t2-filet);
+}
+
+.reglages-bloc-titre {
     margin-bottom: 14px;
     font: 600 17px/1.2 var(--t2-titre);
     letter-spacing: -.02em;
-    text-transform: none;
-    color: var(--t2-texte);
 }
 
-/* Grilles de cases (étiquetage, options) : deux colonnes, même dans une colonne étroite. */
-.settings-cols .settings-grid:has(> .setting-item) {
+/* Grilles de cases (étiquetage, options) : deux colonnes. */
+.reglages-rubrique .settings-grid:has(> .setting-item) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 12px;
 }
 
-/* Grilles de champs (modèles, mot de passe) : une seule colonne, la place est comptée. */
-.settings-cols .settings-grid:not(:has(> .setting-item)) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+/* Grilles de champs (mot de passe) : une seule colonne, d'une largeur de lecture. */
+.reglages-rubrique .settings-grid:not(:has(> .setting-item)) {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 560px;
+    gap: 0;
+}
 
 /* Compte Qobuz : les valeurs en lecture seule sur deux colonnes. */
-.settings-cols > .card:first-child .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.reglages-rubrique .reglages-compte .settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: none;
+    gap: 0 16px;
+}
 
-.settings-cols .quality-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reglages-rubrique .quality-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 560px; }
+
+/* Téléphone : /settings montre la liste seule, avec la valeur utile à droite ; chaque rubrique
+   devient une page, avec un retour « Paramètres ». */
+@media (max-width: 768px) {
+    .reglages { display: block; }
+    .reglages.is-index .reglages-rubrique { display: none; }
+    .reglages:not(.is-index) :is(.reglages-titre, .reglages-menu-col) { display: none; }
+    .reglages-titre { margin-bottom: 16px; }
+    .reglages-menu-col { position: static; }
+
+    .reglages-menu { gap: 0; }
+
+    .reglages-lien {
+        min-height: 56px;
+        padding: 0 4px;
+        border-radius: 0;
+        border-bottom: 1px solid var(--t2-filet);
+        color: var(--t2-texte);
+    }
+
+    .reglages-lien.active { background: none; font-weight: 500; }
+
+    .reglages-lien-valeur {
+        display: block;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 55%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: var(--t2-texte-2);
+        font-size: var(--t2-taille-2);
+    }
+
+    .reglages-lien .nav-icon { display: block; flex: none; width: 18px; height: 18px; color: var(--t2-texte-2); }
+    .reglages-lien-users { display: flex; }
+
+    .reglages-menu-col .session-page { margin: 28px 0 16px; }
+
+    .reglages-retour {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: var(--t2-cible);
+        margin: -8px 0 4px -6px;
+        padding: 0 6px;
+        color: var(--t2-texte-2);
+        font: 500 var(--t2-taille-texte) var(--t2-texte-police);
+        text-decoration: none;
+    }
+
+    .reglages-retour .nav-icon { width: 18px; height: 18px; }
+
+    .reglages-rubrique-titre { margin-bottom: 16px; font: 600 var(--t2-taille-page)/1.1 var(--t2-titre); }
+}
+
+@media (hover: none) {
+    .reglages-lien:active,
+    .reglages-retour:active { background: var(--t2-survol); }
+}
 
 /* ── Utilisateurs ─────────────────────────────────────────────────────────── */
 .users-page > h3 {
@@ -2028,7 +2138,7 @@ select {
         display: none;
     }
 
-    /* Le bloc Session passe en bas des Paramètres. */
+    /* Le bloc Session passe sous la liste des Paramètres. */
     .session-page {
         display: flex;
         margin-bottom: 16px;

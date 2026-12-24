@@ -247,6 +247,16 @@
   "log.goodyFailed": "Goody failed: {0}",
 
   "settings.title": "Settings",
+  "settings.nav.qobuz": "Qobuz account",
+  "settings.nav.quality": "Quality and folder",
+  "settings.nav.names": "File names",
+  "settings.nav.tags": "Tags",
+  "settings.nav.artwork": "Artwork",
+  "settings.nav.advanced": "Advanced options",
+  "settings.nav.me": "My account",
+  "settings.account.active": "Active",
+  "settings.users.count.one": "{0} account",
+  "settings.users.count.other": "{0} accounts",
 
   "settings.account.title": "Qobuz account",
   "settings.account.disconnect": "Disconnect Qobuz account",

@@ -135,7 +135,7 @@ else
             var remaining = Download.RemainingCount(Guard.UserId);
 
             @* Bureau : barre latérale. Sous 768px, le CSS la remplace par la barre d'onglets, et
-               le bloc Session passe en bas des Paramètres. Libellés dans des <span> : un nœud
+               le bloc Session passe sous la liste des Paramètres. Libellés dans des <span> : un nœud
                texte nu deviendrait un item flex anonyme, blancs d'indentation compris. *@
             <aside class="sidebar" aria-label='@Loc["nav.main"]'>
                 <a class="sidebar-logo" href="/">QBDL</a>
@@ -185,17 +185,12 @@ else
                     </span>
                     <span class="tab-label">@Loc["nav.download"]</span>
                 </NavLink>
-                <NavLink class="tab" href="/settings">
+                @* Pas d'onglet Utilisateurs : la page s'ouvre depuis la liste des Paramètres, dont
+                   l'onglet reste allumé sur /users. Un onglet de plus couperait « Téléchargement ». *@
+                <NavLink class="@(OnUsersPage ? "tab active" : "tab")" href="/settings">
                     <span class="tab-icon"><NavIcon Name="settings" /></span>
                     <span class="tab-label">@Loc["nav.settings"]</span>
                 </NavLink>
-                @if (account.IsAdmin)
-                {
-                    <NavLink class="tab" href="/users">
-                        <span class="tab-icon"><NavIcon Name="users" /></span>
-                        <span class="tab-label">@Loc["nav.users"]</span>
-                    </NavLink>
-                }
             </nav>
         }
     </div>
@@ -226,6 +221,11 @@ else
     private string _userId = "";
 
     [Inject] NavigationManager NavigationManager { get; set; } = default!;
+
+    // Relu à chaque rendu : la mise en page est redessinée à chaque navigation.
+    private bool OnUsersPage =>
+        NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0]
+            .Equals("users", StringComparison.OrdinalIgnoreCase);
 
     protected override void OnInitialized()
     {

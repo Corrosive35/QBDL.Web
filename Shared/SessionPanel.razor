@@ -4,7 +4,7 @@
 
 @* Bloc Session : compte connecté, compte Qobuz de l'instance, langue, déconnexion, version.
    Au bureau, en bas de la barre latérale ; sur mobile, où la barre latérale cède la place aux
-   onglets, en bas des Paramètres (le CSS n'affiche que l'un des deux selon la largeur). *@
+   onglets, sous la liste des Paramètres (le CSS n'affiche que l'un des deux selon la largeur). *@
 @if (Guard.Account is { } account)
 {
     <section class="session @Class" aria-label='@Loc["session.title"]'>
@@ -22,12 +22,12 @@
                    sans quoi le compte paraîtrait normal jusqu'au premier téléchargement. *@
                 @if (!Settings.Settings.HasSubscription)
                 {
-                    <a class="user-label user-label-alert" href="/settings"
+                    <a class="user-label user-label-alert" href="/settings/compte-qobuz"
                        title='@Loc["account.badge.noneTitle"]'>@Loc["account.badge.none"]</a>
                 }
                 else if (Settings.Settings.IsSubscriptionExpired())
                 {
-                    <a class="user-label user-label-alert" href="/settings"
+                    <a class="user-label user-label-alert" href="/settings/compte-qobuz"
                        title='@Loc["account.badge.expiredTitle"]'>@Loc["account.badge.expired"]</a>
                 }
                 else if (!string.IsNullOrEmpty(Settings.Settings.UserLabel))

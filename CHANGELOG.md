@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality
+  and folder, File names, Tags, Artwork, Advanced options, My account), each at its own address
+  (`/settings/<section>`): the browser's back button, and Android's, return to the list. On a
+  computer, the list stays on the left and `/settings` opens the first section; under 768 px,
+  `/settings` shows the list alone, with the current value on the right where it helps, and each
+  section has a "Settings" back link. Every setting stays, with the same stored property and the
+  same immediate saving; an unknown section leads back to `/settings`.
+  - On phones, the session block (language, sign out, version) stays under the list.
+  - On phones, "Users" (administrators) becomes the last line of that list instead of a tab: with
+    one more tab, "Downloads" would be cut. The Settings tab stays lit on that page, which gets the
+    same back link. The desktop sidebar does not change.
+  - The password change returns to My account, the subscription alerts lead to Qobuz account, and
+    "change in settings" on Downloads to Quality and folder.
+
 ## [1.11.0] - 2026-12-22
 
 ### Added

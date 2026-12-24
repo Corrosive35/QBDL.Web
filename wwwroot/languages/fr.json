@@ -247,6 +247,16 @@
   "log.goodyFailed": "Échec du bonus : {0}",
 
   "settings.title": "Paramètres",
+  "settings.nav.qobuz": "Compte Qobuz",
+  "settings.nav.quality": "Qualité et dossier",
+  "settings.nav.names": "Noms des fichiers",
+  "settings.nav.tags": "Tags",
+  "settings.nav.artwork": "Pochettes",
+  "settings.nav.advanced": "Options avancées",
+  "settings.nav.me": "Mon compte",
+  "settings.account.active": "Actif",
+  "settings.users.count.one": "{0} compte",
+  "settings.users.count.other": "{0} comptes",
 
   "settings.account.title": "Compte Qobuz",
   "settings.account.disconnect": "Déconnecter le compte Qobuz",

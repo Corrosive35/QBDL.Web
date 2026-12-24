@@ -13,6 +13,8 @@
 @if (Guard.IsAdmin)
 {
 <div class="users-page">
+    @* Téléphone : la page s'ouvre depuis la liste des Paramètres, elle y ramène (masqué au bureau). *@
+    <a class="reglages-retour" href="/settings"><NavIcon Name="back" /><span>@Loc["settings.title"]</span></a>
     <h3 style="margin-bottom:16px;">@Loc["users.title"]</h3>
 
     @if (_message != null)
