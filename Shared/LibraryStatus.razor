@@ -1,0 +1,21 @@
+@inherits LocalizedComponentBase
+
+@* État d'un album ou d'une playlist de la bibliothèque, sur sa carte, sa ligne et dans son panneau :
+   « Téléchargé » s'il est complet ; « 3 sur 12 » si une partie seulement est obtenue, un constat
+   sans mot d'erreur ; « 3 pistes » tant que le total n'est pas connu, ni complet ni incomplet. *@
+@if (Entry.IsComplete)
+{
+    <div class="biblio-etat complet"><NavIcon Name="check" /><span>@Loc["library.complete"]</span></div>
+}
+else if (Entry.TrackTotal > 0)
+{
+    <div class="biblio-etat partiel"><i class="biblio-demi" aria-hidden="true"></i><span>@Loc.T("library.progress", Entry.Obtained, Entry.TrackTotal)</span></div>
+}
+else
+{
+    <div class="biblio-etat"><span>@Loc.P("search.trackCount", Entry.Obtained)</span></div>
+}
+
+@code {
+    [Parameter, EditorRequired] public LibraryEntry Entry { get; set; } = new();
+}

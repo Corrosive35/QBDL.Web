@@ -45,6 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feeds the background wall with its covers and follows the account's appearance, text size and
   compact lists included. An empty library says what will show there, and that the page does not
   read the disk. On a phone, each tab is as wide as its label: the four fit at 360 px.
+- **Open album in the Library**: a panel on the right on desktop, full screen on phone, at its
+  own address (`/bibliotheque/<id>`), so the browser's back button, and Android's in the app,
+  closes it. It also closes with the cross, Escape or a click beside it; focus goes into the panel,
+  then back to the album's card. The track list is the one from "Tracks" in Search: tracks
+  already obtained are marked and unchecked, missing ones checked. "Complete (9 tracks)" queues the
+  missing tracks, or "Download 9 tracks" when the selection holds others; the button is inactive
+  with nothing checked. "Remove from library" asks for a second click and says that the files stay
+  on the disk. If Qobuz does not answer, or the album is no longer offered, the panel opens with
+  what the library knows and a message, and removal stays possible. A playlist opens a simple
+  panel with "Relaunch playlist" and removal.
 
 ### Changed
 - **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality

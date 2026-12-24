@@ -2293,6 +2293,136 @@ select {
     .biblio-ligne:active { background: var(--t2-survol); }
 }
 
+/* ── Bibliothèque : album ouvert ─────────────────────────────────────────── */
+/* Panneau à droite au bureau, sur un voile qui le ferme au clic ; plein écran sur téléphone.
+   Au-dessus des onglets et de la barre de sélection (100), sous la fenêtre de reconnexion (1000)
+   et les messages (9999). */
+.biblio-voile {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    background: rgba(8, 9, 14, .62);
+    animation: biblio-fondu .2s ease-out;
+}
+
+.biblio-panneau {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 301;
+    display: flex;
+    flex-direction: column;
+    width: clamp(480px, 42vw, 720px);
+    max-width: 100%;
+    background: rgba(12, 13, 19, .96);
+    -webkit-backdrop-filter: blur(var(--t2-verre-flou));
+    backdrop-filter: blur(var(--t2-verre-flou));
+    box-shadow: inset 1px 0 0 var(--t2-filet), -30px 0 60px -30px rgba(0, 0, 0, .8);
+    animation: biblio-glisse .22s ease-out;
+}
+
+/* Le focus est posé sur le panneau pour qu'Échap le ferme : pas de contour autour de l'écran. */
+.biblio-panneau:focus-visible { outline: none; }
+
+.biblio-fermer { position: absolute; top: 20px; right: 20px; }
+
+.biblio-panneau-tete {
+    display: flex;
+    gap: 26px;
+    padding: 34px 76px 26px 34px;
+}
+
+.biblio-panneau-pochette {
+    flex: none;
+    width: 200px;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--t2-rayon-pochette);
+    background: var(--t2-verre);
+}
+
+.biblio-panneau-pochette img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.biblio-panneau-infos { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+
+.biblio-panneau-titre {
+    font: 600 var(--t2-taille-album)/1.15 var(--t2-titre);
+    letter-spacing: -.02em;
+    overflow-wrap: anywhere;
+}
+
+.biblio-panneau-artiste { font: 400 calc(16px * var(--t2-facteur))/1.35 var(--t2-texte-police); color: var(--t2-texte-2); }
+.biblio-panneau-meta { font-size: var(--t2-taille-texte); color: var(--t2-texte-2); }
+
+.biblio-panneau-qualite {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 600 var(--t2-taille-2)/1.2 var(--t2-texte-police);
+}
+
+.biblio-hires {
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--t2-verre-fort);
+    font: 600 calc(11.5px * var(--t2-facteur))/1 var(--t2-texte-police);
+}
+
+.biblio-panneau-infos .biblio-etat { margin-top: 4px; }
+
+.biblio-panneau-message { font-size: var(--t2-taille-texte); line-height: 1.5; color: var(--t2-texte-2); }
+
+/* Seule la liste défile : en-tête et pied restent en place. */
+.biblio-panneau-corps {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 34px 24px;
+}
+
+.biblio-panneau-pied {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    padding: 16px 34px calc(16px + env(safe-area-inset-bottom));
+    box-shadow: inset 0 1px 0 var(--t2-filet);
+}
+
+.biblio-retrait { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.biblio-retrait-note,
+.biblio-action-statut { font-size: var(--t2-taille-2); color: var(--t2-texte-2); }
+.biblio-action { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px 14px; margin-left: auto; }
+
+@keyframes biblio-glisse { from { transform: translateX(32px); opacity: 0; } }
+@keyframes biblio-fondu { from { opacity: 0; } }
+
+@media (max-width: 768px) {
+    .biblio-voile { display: none; }
+    .biblio-panneau { width: 100%; box-shadow: none; animation-name: biblio-fondu; }
+    .biblio-fermer { top: calc(8px + env(safe-area-inset-top)); right: 8px; }
+    .biblio-panneau-tete { gap: 16px; padding: calc(20px + env(safe-area-inset-top)) 56px 18px 16px; }
+    .biblio-panneau-pochette { width: 112px; }
+    .biblio-panneau-titre { font-size: calc(22px * var(--t2-facteur)); }
+    .biblio-panneau-artiste { font-size: var(--t2-taille-texte); }
+    .biblio-panneau-corps { padding: 0 16px 16px; }
+
+    /* Action en premier, sur toute la largeur ; le retrait dessous. */
+    .biblio-panneau-pied {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+
+    .biblio-action { flex-direction: column-reverse; align-items: stretch; margin-left: 0; }
+    .biblio-action .btn { justify-content: center; }
+    .biblio-action-statut { text-align: center; }
+    .biblio-retrait { justify-content: center; }
+}
+
 /* ── Utilisateurs ─────────────────────────────────────────────────────────── */
 .users-page > h3 {
     font: 600 var(--t2-taille-page)/1.1 var(--t2-titre);

@@ -460,5 +460,18 @@
   "library.more.one": "Afficher plus ({0} restant)",
   "library.more.other": "Afficher plus ({0} restants)",
   "library.playlist": "Playlist",
-  "library.complete": "Téléchargé"
+  "library.complete": "Téléchargé",
+  "library.panel.missing": "Cet album n'est pas, ou plus, dans votre bibliothèque.",
+  "library.panel.unavailable": "Liste des pistes indisponible : Qobuz ne répond pas, ou l'album n'y est plus proposé. Vous pouvez réessayer plus tard, ou le retirer de la bibliothèque.",
+  "library.panel.playlistNote": "« Relancer la playlist » la remet dans la file de téléchargement.",
+  "library.minutes": "{0} min",
+  "library.completeAction.one": "Compléter ({0} piste)",
+  "library.completeAction.other": "Compléter ({0} pistes)",
+  "library.downloadAction.one": "Télécharger {0} piste",
+  "library.downloadAction.other": "Télécharger {0} pistes",
+  "library.remove": "Retirer de la bibliothèque",
+  "library.remove.confirm": "Confirmer le retrait",
+  "library.remove.cancel": "Annuler",
+  "library.remove.note": "Les fichiers restent sur le disque.",
+  "library.playlist.relaunch": "Relancer la playlist"
 }

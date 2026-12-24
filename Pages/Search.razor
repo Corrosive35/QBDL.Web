@@ -352,6 +352,7 @@
 
     // Pistes d'un album, sur toute la largeur de la grille, juste sous la rangée de sa carte
     // (grid-auto-flow: dense dans app.css : les cartes suivantes de la même rangée restent en place).
+    // La liste elle-même est le composant AlbumTrackList, commun avec la Bibliothèque.
     // À l'ouverture, seules les pistes pas encore téléchargées sont cochées : si aucune ne l'est
     // encore, télécharger sans rien décocher revient à l'album entier. Les autres portent la mention
     // « Déjà téléchargé », dans le libellé de la case pour être lue avec elle. Cette mention suit la
@@ -377,48 +378,8 @@
             else if (items is { Count: > 0 })
             {
                 var checkedCount = items.Count(t => _checkedTracks.Contains(t.Id));
-                var multiDisc = items.Select(t => t.MediaNumber).Distinct().Count() > 1;
-                <div class="results-head">
-                    <span class="results-count" role="status">@Loc.P("search.album.checked", checkedCount, items.Count)</span>
-                    <span class="results-tools">
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => CheckAllTracks(items)">@(checkedCount == items.Count ? Loc["search.album.uncheckAll"] : Loc["search.album.checkAll"])</button>
-                    </span>
-                </div>
-                <div class="alb-tracks-list">
-                    @foreach (var disc in items.GroupBy(t => t.MediaNumber))
-                    {
-                        if (multiDisc)
-                        {
-                            <div class="alb-tracks-disc">@Loc.T("search.album.disc", disc.Key)</div>
-                        }
-                        foreach (var track in disc)
-                        {
-                            var trackId = track.Id;
-                            var trackTitle = track.Title + (track.Version != null ? $" ({track.Version})" : "");
-                            <label class="setting-item alb-track" @key="trackId">
-                                <input type="checkbox" checked="@(_checkedTracks.Contains(trackId))" @onchange="() => ToggleChecked(trackId)" />
-                                <span class="alb-track-num">@track.TrackNumber.ToString("00")</span>
-                                <span class="alb-track-title">
-                                    @trackTitle
-                                    @if (_doneTracks.Contains(trackId))
-                                    {
-                                        @* L'espace sépare titre et mention à la lecture ; à l'écran, la
-                                           mention passe à la ligne. *@
-                                        @(" ")
-                                        <span class="r-etat alb-track-etat">@Loc["queue.doneMark"]</span>
-                                    }
-                                </span>
-                                <span class="alb-track-meta">
-                                    <span>@Duration(track.Duration)</span>
-                                    @if (track.MaximumBitDepth > 0)
-                                    {
-                                        <span>@(track.MaximumBitDepth)bit/@(track.MaximumSamplingRate)kHz</span>
-                                    }
-                                </span>
-                            </label>
-                        }
-                    }
-                </div>
+                <AlbumTrackList Items="items" Checked="_checkedTracks" Done="_doneTracks"
+                                OnToggle="ToggleChecked" OnToggleAll="() => CheckAllTracks(items)" />
                 <div class="alb-tracks-foot">
                     <button type="button" class="btn btn-primary btn-sm" disabled="@(checkedCount == 0)" @onclick="() => QueueCheckedTracks(album)">
                         <NavIcon Name="download" /><span class="btn-label">@Loc["search.downloadSelection"]</span>
@@ -430,13 +391,6 @@
                 <p class="search-status" role="status">@Loc["search.album.noTracks"]</p>
             }
         </section>;
-    }
-
-    // 3:07, ou 1:02:45 au-delà d'une heure.
-    private static string Duration(int seconds)
-    {
-        var d = TimeSpan.FromSeconds(Math.Max(0, seconds));
-        return d.TotalHours >= 1 ? $"{(int)d.TotalHours}:{d.Minutes:00}:{d.Seconds:00}" : $"{d.Minutes}:{d.Seconds:00}";
     }
 
     // Capsule C1 : deux moitiés de 44 px. L'état (choisi, déjà dans la file) est porté par le

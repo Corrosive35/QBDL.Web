@@ -1,0 +1,305 @@
+@inherits LocalizedComponentBase
+@inject LibraryService Library
+@inject DownloadService Download
+@inject QobuzApiService Api
+@inject AppGuardService Guard
+
+@* Album ou playlist ouvert depuis la Bibliothèque : panneau à droite au bureau, plein écran sur
+   téléphone (app.css), à sa propre adresse (Library.razor). Ce que la bibliothèque connaît
+   s'affiche aussitôt ; la liste des pistes vient ensuite de Qobuz. Si Qobuz ne répond pas ou que
+   l'album n'y est plus, le panneau reste utile : ce qui est connu, un message, et le retrait. *@
+<div class="biblio-voile" @onclick="Close"></div>
+<aside class="biblio-panneau" role="dialog" aria-modal="true" aria-labelledby="biblio-panneau-titre"
+       tabindex="-1" @ref="_root" @onkeydown="OnKeyDown">
+    <button type="button" class="ic biblio-fermer" aria-label='@Loc["search.album.close"]' title='@Loc["search.album.close"]'
+            @onclick="Close">
+        <NavIcon Name="close" />
+    </button>
+
+    @if (_entry == null)
+    {
+        <div class="biblio-panneau-tete">
+            <div class="biblio-panneau-infos">
+                <h2 id="biblio-panneau-titre" class="biblio-panneau-titre">@Loc["library.title"]</h2>
+                <p class="biblio-panneau-message" role="status">@Loc["library.panel.missing"]</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        var isPlaylist = _entry.Kind == LibraryEntry.PlaylistKind;
+        var items = _album?.Tracks?.Items;
+        var cover = NonEmpty(_album?.Image?.Large) ?? _entry.Image;
+
+        <div class="biblio-panneau-tete">
+            <div class="biblio-panneau-pochette">
+                @if (cover != null)
+                {
+                    <img src="@cover" width="200" height="200" alt="" decoding="async" />
+                }
+            </div>
+            <div class="biblio-panneau-infos">
+                <h2 id="biblio-panneau-titre" class="biblio-panneau-titre">@_entry.Title</h2>
+                <div class="biblio-panneau-artiste">@(_entry.Artist ?? Loc["library.playlist"])</div>
+                @if (_album != null && items is { Count: > 0 })
+                {
+                    <div class="biblio-panneau-meta">@MetaLine(_album, items)</div>
+                    @if (_album.MaximumBitDepth > 0)
+                    {
+                        <div class="biblio-panneau-qualite">
+                            @if (_album.MaximumBitDepth >= 24)
+                            {
+                                <span class="biblio-hires">Hi-Res</span>
+                            }
+                            <span>@(_album.MaximumBitDepth)bit/@(_album.MaximumSamplingRate)kHz</span>
+                        </div>
+                    }
+                }
+                <LibraryStatus Entry="_entry" />
+            </div>
+        </div>
+
+        <div class="biblio-panneau-corps">
+            @if (isPlaylist)
+            {
+                <p class="biblio-panneau-message">@Loc["library.panel.playlistNote"]</p>
+            }
+            else if (_loading)
+            {
+                <p class="search-status" role="status">@Loc["search.album.loadingTracks"]</p>
+            }
+            else if (items is { Count: > 0 })
+            {
+                <AlbumTrackList Items="items" Checked="_checked" Done="_done"
+                                OnToggle="Toggle" OnToggleAll="() => ToggleAll(items)" />
+            }
+            else
+            {
+                <p class="biblio-panneau-message" role="status">@Loc["library.panel.unavailable"]</p>
+            }
+        </div>
+
+        <div class="biblio-panneau-pied">
+            @* Un seul bouton, dont le libellé change au premier clic : le focus reste dessus. *@
+            <div class="biblio-retrait">
+                <button type="button" class="@(_confirmRemove ? "btn btn-secondary btn-sm" : "lnk")" @onclick="RemoveClick">
+                    @(_confirmRemove ? Loc["library.remove.confirm"] : Loc["library.remove"])
+                </button>
+                @if (_confirmRemove)
+                {
+                    <button type="button" class="lnk" @onclick="() => _confirmRemove = false">@Loc["library.remove.cancel"]</button>
+                }
+                <span class="biblio-retrait-note" role="status">@(_confirmRemove ? Loc["library.remove.note"] : null)</span>
+            </div>
+            <div class="biblio-action">
+                @if (_message != null)
+                {
+                    <span class="biblio-action-statut" role="status">@_message</span>
+                }
+                @if (isPlaylist)
+                {
+                    <button type="button" class="btn btn-primary" @onclick="Relaunch">
+                        <NavIcon Name="retry" /><span class="btn-label">@Loc["library.playlist.relaunch"]</span>
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-primary" disabled="@(items is not { Count: > 0 } || CheckedCount(items) == 0)"
+                            @onclick="Complete">
+                        <NavIcon Name="download" /><span class="btn-label">@ActionLabel(items)</span>
+                    </button>
+                }
+            </div>
+        </div>
+    }
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public string Kind { get; set; } = LibraryEntry.AlbumKind;
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>Croix, Échap, clic à côté, ou après le retrait : la page ferme le panneau.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Qobuz peut tarder : au-delà, le panneau montre ce qu'il connaît, avec un message.
+    private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(10);
+
+    private ElementReference _root;
+    private string _me = "";
+    private LibraryEntry? _entry;
+    private QobuzAlbum? _album;
+    private bool _loading;
+    private bool _disposed;
+    private bool _closing;
+    private bool _confirmRemove;
+    private string? _message;
+    private HashSet<int> _checked = new();
+    private IReadOnlySet<int> _done = new HashSet<int>();
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _me = Guard.UserId;
+        _entry = Library.Find(_me, Kind, Id);
+        // La liste des pistes est demandée après le premier rendu interactif, pas au prérendu :
+        // une seule demande à Qobuz par ouverture.
+        _loading = _entry?.Kind == LibraryEntry.AlbumKind;
+        Library.Changed += OnLibraryChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        // Focus dans le panneau : Échap le ferme, et Tab part de ses commandes.
+        try { await _root.FocusAsync(); }
+        catch (JSDisconnectedException) { return; }
+
+        if (_entry?.Kind == LibraryEntry.AlbumKind) await LoadAsync(_entry.Id);
+    }
+
+    private async Task LoadAsync(string albumId)
+    {
+        QobuzAlbum? full = null;
+        try
+        {
+            var fetch = Api.GetAlbumFullAsync(albumId);
+            if (await Task.WhenAny(fetch, Task.Delay(LoadTimeout)) == fetch)
+                full = await fetch;
+            else
+                _ = fetch.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+        }
+        catch (Exception)
+        {
+            // Qobuz injoignable, ou album retiré : message dans le panneau, retrait toujours possible.
+        }
+        if (_disposed) return;
+
+        _loading = false;
+        if (full?.Tracks?.Items is { Count: > 0 } items)
+        {
+            _album = full;
+            // Total, titre et pochette complétés (album repris avec un total inconnu, ou ajouté
+            // par son adresse) ; l'entrée relue suit, par Changed.
+            Library.UpdateAlbum(_me, full);
+            _entry = Library.Find(_me, Kind, Id) ?? _entry;
+            _done = Download.DoneTracksOf(_me, full.Id, items.Select(t => t.Id).ToList());
+            // Pistes obtenues décochées, manquantes cochées.
+            _checked = new HashSet<int>(items.Select(t => t.Id).Where(id => !_done.Contains(id)));
+        }
+        StateHasChanged();
+    }
+
+    // Depuis les workers : une piste qui arrive prend sa mention, sans toucher aux cases.
+    private void OnLibraryChanged(string ownerId)
+    {
+        if (ownerId != _me) return;
+        InvokeAsync(() =>
+        {
+            // Après « Confirmer le retrait », l'entrée disparaît : le panneau garde ce qu'il
+            // montrait jusqu'à sa fermeture, sans passer par « n'est plus dans la bibliothèque ».
+            if (_disposed || _closing) return;
+            _entry = Library.Find(_me, Kind, Id);
+            var items = _album?.Tracks?.Items;
+            if (_album != null && items is { Count: > 0 })
+                _done = Download.DoneTracksOf(_me, _album.Id, items.Select(t => t.Id).ToList());
+            StateHasChanged();
+        });
+    }
+
+    private static string? NonEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
+
+    // « 2026 · 12 pistes · 50 min ».
+    private string MetaLine(QobuzAlbum album, IReadOnlyList<QobuzTrack> items)
+    {
+        var parts = new List<string>();
+        if (album.ReleaseDateOriginal is { Length: >= 4 } date) parts.Add(date[..4]);
+        parts.Add(Loc.P("search.trackCount", items.Count));
+        var minutes = (int)Math.Round(items.Sum(t => t.Duration) / 60.0);
+        if (minutes > 0) parts.Add(Loc.T("library.minutes", minutes));
+        return string.Join(" · ", parts);
+    }
+
+    private int CheckedCount(IReadOnlyList<QobuzTrack> items) => items.Count(t => _checked.Contains(t.Id));
+
+    // « Compléter (9 pistes) » quand la sélection ne contient que des pistes manquantes, sinon
+    // « Télécharger 9 pistes ». Un album sans piste manquante n'a rien à compléter.
+    private string ActionLabel(IReadOnlyList<QobuzTrack>? items)
+    {
+        if (items is not { Count: > 0 }) return Loc.P("library.completeAction", 0);
+        var count = CheckedCount(items);
+        var missing = items.Where(t => !_done.Contains(t.Id)).Select(t => t.Id).ToHashSet();
+        var onlyMissing = missing.Count > 0 && items.Where(t => _checked.Contains(t.Id)).All(t => missing.Contains(t.Id));
+        return onlyMissing ? Loc.P("library.completeAction", count) : Loc.P("library.downloadAction", count);
+    }
+
+    private void Toggle(int trackId)
+    {
+        if (!_checked.Remove(trackId)) _checked.Add(trackId);
+        _message = null;
+    }
+
+    private void ToggleAll(IReadOnlyList<QobuzTrack> items)
+    {
+        if (items.All(t => _checked.Contains(t.Id))) _checked.Clear();
+        else _checked = new HashSet<int>(items.Select(t => t.Id));
+        _message = null;
+    }
+
+    // Comme « Pistes » dans la Recherche : toutes cochées, l'album entier ; sinon les pistes
+    // cochées, cumulées à la sélection d'un album déjà dans la file.
+    private void Complete()
+    {
+        var items = _album?.Tracks?.Items;
+        if (_album == null || items is not { Count: > 0 }) return;
+        var ids = items.Where(t => _checked.Contains(t.Id)).Select(t => t.Id).ToList();
+        if (ids.Count == 0) return;
+
+        var all = ids.Count == items.Count;
+        var title = _album.Title + (_album.Version != null ? $" ({_album.Version})" : "");
+        var result = Download.Enqueue(_me, $"https://play.qobuz.com/album/{_album.Id}", title, _album.Artist?.Name,
+            NonEmpty(_album.Image?.Thumbnail), all ? null : ids, all ? 0 : items.Count);
+        _message = MessageFor(result);
+    }
+
+    private void Relaunch()
+    {
+        if (_entry == null) return;
+        var result = Download.Enqueue(_me, $"https://play.qobuz.com/playlist/{Uri.EscapeDataString(_entry.Id)}",
+            _entry.Title, null, _entry.Image);
+        _message = MessageFor(result);
+    }
+
+    private string MessageFor(EnqueueResult result) => result switch
+    {
+        EnqueueResult.Added => Loc.P("queue.added", 1),
+        EnqueueResult.Requeued => Loc["queue.requeued"],
+        EnqueueResult.Updated => Loc["queue.selectionUpdated"],
+        EnqueueResult.AlreadyQueued => Loc["queue.alreadyQueued"],
+        _ => Loc["queue.invalidUrl"]
+    };
+
+    // Premier clic : la confirmation, avec la mention des fichiers. Second clic : le retrait. Les
+    // fichiers restent sur le disque, la file n'est pas touchée.
+    private async Task RemoveClick()
+    {
+        if (!_confirmRemove) { _confirmRemove = true; return; }
+        _closing = true;
+        Library.Remove(_me, Kind, Id);
+        await OnClose.InvokeAsync();
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await Close();
+    }
+
+    public override void Dispose()
+    {
+        _disposed = true;
+        Library.Changed -= OnLibraryChanged;
+        base.Dispose();
+    }
+}

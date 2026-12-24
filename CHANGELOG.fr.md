@@ -52,6 +52,17 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   listes compactes comprises. Une bibliothèque vide dit ce qui s'affichera, et que la page ne lit
   pas le disque. Sur téléphone, chaque onglet prend la largeur de son libellé : les quatre tiennent
   à 360 px.
+- **Album ouvert dans la Bibliothèque** : panneau à droite au bureau, plein écran sur téléphone, à
+  sa propre adresse (`/bibliotheque/<id>`), pour que le retour du navigateur, et celui d'Android
+  dans l'application, le ferme. Il se ferme aussi par la croix, Échap ou un clic à côté ; le focus
+  entre dans le panneau, puis revient à la carte de l'album. La liste des pistes est celle de
+  « Pistes » dans la Recherche : pistes déjà obtenues marquées et décochées, manquantes cochées.
+  « Compléter (9 pistes) » met les pistes manquantes dans la file, ou « Télécharger 9 pistes » si
+  la sélection en contient d'autres ; le bouton est inactif sans piste cochée. « Retirer de la
+  bibliothèque » demande un second clic et rappelle que les fichiers restent sur le disque. Si
+  Qobuz ne répond pas, ou que l'album n'y est plus proposé, le panneau s'ouvre avec ce que la
+  bibliothèque connaît et un message, et le retrait reste possible. Une playlist ouvre un panneau
+  simple avec « Relancer la playlist » et le retrait.
 
 ### Changed
 - **Paramètres en rubriques** : la page Paramètres devient une liste de rubriques (Compte Qobuz,

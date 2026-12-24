@@ -1,4 +1,6 @@
 @page "/bibliotheque"
+@page "/bibliotheque/{AlbumId}"
+@page "/bibliotheque/playlist/{PlaylistId}"
 @using System.Globalization
 @inject LibraryService Library
 @inject AppGuardService Guard
@@ -6,102 +8,113 @@
 @inject NavigationManager Nav
 @inject AmbianceService Ambiance
 @inject LibraryViewState View
+@inject IJSRuntime JS
 @inherits LocalizedComponentBase
 
 @* Bibliothèque : albums et playlists dont le compte a obtenu des pistes, tirés des téléchargements
    (LibraryService), jamais du disque. Filtre, capsules et tri sont calculés ici, côté serveur ;
-   l'affichage se fait par tranches, pour rester fluide avec des milliers d'albums sur le circuit. *@
+   l'affichage se fait par tranches, pour rester fluide avec des milliers d'albums sur le circuit.
+   Un album ouvert a sa propre adresse (/bibliotheque/<id>) : le retour du navigateur, et celui
+   d'Android dans l'application, ferme le panneau ; la page garde filtre, capsule et tranche. *@
 <h3 class="biblio-titre">@Loc["library.title"]</h3>
 
-@if (_entries.Count == 0)
-{
-    <div class="biblio-vide">
-        <p>@Loc["library.empty"]</p>
-        <p class="biblio-vide-note">@Loc["library.emptyNote"]</p>
-    </div>
-}
-else
-{
-    <div class="search-field biblio-filtre">
-        <NavIcon Name="search" />
-        <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off"
-               aria-label='@Loc["library.filter"]' placeholder='@Loc["library.filter"]'
-               @bind="_filter" @bind:event="oninput" @bind:after="Recompute" />
-    </div>
-
-    <div class="biblio-barre">
-        <div class="biblio-capsules" role="group" aria-label='@Loc["library.show"]'>
-            @foreach (var (show, key, count) in Capsules)
-            {
-                var on = _show == show;
-                <button type="button" class="biblio-capsule @(on ? "on" : null)" aria-pressed='@(on ? "true" : "false")'
-                        @onclick="() => SetShow(show)">
-                    <span>@Loc[key]</span><span class="biblio-nombre">@count</span>
-                </button>
-            }
-        </div>
-        <div class="biblio-outils">
-            <select class="sort-select" aria-label='@Loc["library.sort"]' @bind="View.Sort" @bind:after="Recompute">
-                <option value="@LibrarySort.Recent">@Loc["library.sort.recent"]</option>
-                <option value="@LibrarySort.Artist">@Loc["library.sort.artist"]</option>
-                <option value="@LibrarySort.Album">@Loc["library.sort.album"]</option>
-            </select>
-            <div class="biblio-vues" role="group" aria-label='@Loc["library.view"]'>
-                <button type="button" class="ic @(View.Grid ? "on" : null)" aria-pressed='@(View.Grid ? "true" : "false")'
-                        aria-label='@Loc["library.view.grid"]' title='@Loc["library.view.grid"]' @onclick="() => SetGrid(true)">
-                    <NavIcon Name="grid" />
-                </button>
-                <button type="button" class="ic @(View.Grid ? null : "on")" aria-pressed='@(View.Grid ? "false" : "true")'
-                        aria-label='@Loc["library.view.list"]' title='@Loc["library.view.list"]' @onclick="() => SetGrid(false)">
-                    <NavIcon Name="list" />
-                </button>
-            </div>
-        </div>
-    </div>
-
-    @if (_shown.Count == 0)
+@* Panneau ouvert : la page dessous ne reçoit plus ni clic ni focus (inert). *@
+<div class="biblio-contenu" inert="@(OpenKey != null)">
+    @if (_entries.Count == 0)
     {
-        <p class="search-status" role="status">@Loc["library.noMatch"]</p>
+        <div class="biblio-vide">
+            <p>@Loc["library.empty"]</p>
+            <p class="biblio-vide-note">@Loc["library.emptyNote"]</p>
+        </div>
     }
     else
     {
-        @foreach (var group in Groups())
-        {
-            <section class="biblio-groupe" @key="group.Key" aria-label="@group.Title">
-                @if (group.Title != null)
-                {
-                    <h4 class="biblio-mois">@group.Title</h4>
-                }
-                @if (View.Grid)
-                {
-                    <div class="alb-grid biblio-grille">
-                        @foreach (var entry in group.Entries)
-                        {
-                            @(Card(entry))
-                        }
-                    </div>
-                }
-                else
-                {
-                    <div class="row-list biblio-liste">
-                        @foreach (var entry in group.Entries)
-                        {
-                            @(Row(entry))
-                        }
-                    </div>
-                }
-            </section>
-        }
+        <div class="search-field biblio-filtre">
+            <NavIcon Name="search" />
+            <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off"
+                   aria-label='@Loc["library.filter"]' placeholder='@Loc["library.filter"]'
+                   @bind="_filter" @bind:event="oninput" @bind:after="Recompute" />
+        </div>
 
-        @if (_shown.Count > _limit)
-        {
-            <div class="biblio-plus">
-                <button type="button" class="btn btn-secondary" @onclick="More">
-                    @Loc.P("library.more", _shown.Count - _limit)
-                </button>
+        <div class="biblio-barre">
+            <div class="biblio-capsules" role="group" aria-label='@Loc["library.show"]'>
+                @foreach (var (show, key, count) in Capsules)
+                {
+                    var on = _show == show;
+                    <button type="button" class="biblio-capsule @(on ? "on" : null)" aria-pressed='@(on ? "true" : "false")'
+                            @onclick="() => SetShow(show)">
+                        <span>@Loc[key]</span><span class="biblio-nombre">@count</span>
+                    </button>
+                }
             </div>
+            <div class="biblio-outils">
+                <select class="sort-select" aria-label='@Loc["library.sort"]' @bind="View.Sort" @bind:after="Recompute">
+                    <option value="@LibrarySort.Recent">@Loc["library.sort.recent"]</option>
+                    <option value="@LibrarySort.Artist">@Loc["library.sort.artist"]</option>
+                    <option value="@LibrarySort.Album">@Loc["library.sort.album"]</option>
+                </select>
+                <div class="biblio-vues" role="group" aria-label='@Loc["library.view"]'>
+                    <button type="button" class="ic @(View.Grid ? "on" : null)" aria-pressed='@(View.Grid ? "true" : "false")'
+                            aria-label='@Loc["library.view.grid"]' title='@Loc["library.view.grid"]' @onclick="() => SetGrid(true)">
+                        <NavIcon Name="grid" />
+                    </button>
+                    <button type="button" class="ic @(View.Grid ? null : "on")" aria-pressed='@(View.Grid ? "false" : "true")'
+                            aria-label='@Loc["library.view.list"]' title='@Loc["library.view.list"]' @onclick="() => SetGrid(false)">
+                        <NavIcon Name="list" />
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @if (_shown.Count == 0)
+        {
+            <p class="search-status" role="status">@Loc["library.noMatch"]</p>
+        }
+        else
+        {
+            @foreach (var group in Groups())
+            {
+                <section class="biblio-groupe" @key="group.Key" aria-label="@group.Title">
+                    @if (group.Title != null)
+                    {
+                        <h4 class="biblio-mois">@group.Title</h4>
+                    }
+                    @if (View.Grid)
+                    {
+                        <div class="alb-grid biblio-grille">
+                            @foreach (var entry in group.Entries)
+                            {
+                                @(Card(entry))
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="row-list biblio-liste">
+                            @foreach (var entry in group.Entries)
+                            {
+                                @(Row(entry))
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (_shown.Count > _limit)
+            {
+                <div class="biblio-plus">
+                    <button type="button" class="btn btn-secondary" @onclick="More">
+                        @Loc.P("library.more", _shown.Count - _limit)
+                    </button>
+                </div>
+            }
         }
     }
+</div>
+
+@if (_loggedIn && OpenKey != null)
+{
+    <LibraryPanel @key="OpenKey" Kind="@OpenKind" Id="@OpenId" OnClose="ClosePanel" />
 }
 
 @code {
@@ -113,13 +126,28 @@ else
 
     private sealed record Group(string Key, string? Title, IReadOnlyList<LibraryEntry> Entries);
 
+    [Parameter] public string? AlbumId { get; set; }
+    [Parameter] public string? PlaylistId { get; set; }
+
     private string _me = "";
+    private bool _loggedIn;
     private IReadOnlyList<LibraryEntry> _entries = Array.Empty<LibraryEntry>();
     private string _filter = "";
     private Show _show = Show.All;
     private List<LibraryEntry> _matching = new();
     private List<LibraryEntry> _shown = new();
     private int _limit = Slice;
+
+    // Panneau : ouvert depuis une carte de cette page (une entrée d'historique à refermer), et
+    // carte à laquelle rendre le focus après la fermeture.
+    private string? _openKey;
+    private bool _openedHere;
+    private bool _rendered;
+    private string? _focusCard;
+
+    private string? OpenKind => PlaylistId != null ? LibraryEntry.PlaylistKind : AlbumId != null ? LibraryEntry.AlbumKind : null;
+    private string OpenId => PlaylistId ?? AlbumId ?? "";
+    private string? OpenKey => OpenKind == null ? null : LibraryEntry.KeyOf(OpenKind, OpenId);
 
     private IEnumerable<(Show Show, string Key, int Count)> Capsules => new[]
     {
@@ -133,9 +161,46 @@ else
         base.OnInitialized();
         _me = Guard.UserId;
         if (!Api.IsLoggedIn) { Nav.NavigateTo("/login"); return; }
+        _loggedIn = true;
         Library.Changed += OnLibraryChanged;
         _entries = Library.Entries(_me);
         Recompute();
+    }
+
+    // Même composant pour /bibliotheque et /bibliotheque/<id> : la page reste en place quand le
+    // panneau s'ouvre ou se ferme. À la fermeture, le focus revient à la carte de l'album.
+    protected override void OnParametersSet()
+    {
+        var key = OpenKey;
+        if (key == _openKey) return;
+        if (_openKey != null && key == null) _focusCard = "biblio-" + _openKey.Replace(':', '-');
+        else if (_openKey == null && key != null) _openedHere = _loggedIn && _rendered;
+        _openKey = key;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) _rendered = true;
+        if (_focusCard is { } id)
+        {
+            _focusCard = null;
+            try { await JS.InvokeVoidAsync("qbdlxFocusId", id); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    // Croix, Échap, clic à côté, retrait. Ouvert depuis une carte : retour arrière, pour que
+    // l'historique ne garde pas l'album (le retour d'Android quitte ensuite la page, sans le
+    // rouvrir). Arrivé directement à l'adresse de l'album : la page remplace l'adresse.
+    private async Task ClosePanel()
+    {
+        if (_openedHere)
+        {
+            _openedHere = false;
+            try { await JS.InvokeVoidAsync("history.back"); return; }
+            catch (JSDisconnectedException) { return; }
+        }
+        Nav.NavigateTo("/bibliotheque", replace: true);
     }
 
     // Depuis les workers de téléchargement : retour sur le circuit avant de toucher à l'état.
@@ -226,7 +291,8 @@ else
             ? "/bibliotheque/playlist/" + Uri.EscapeDataString(e.Id)
             : "/bibliotheque/" + Uri.EscapeDataString(e.Id);
 
-    // Identifiant de la carte : le focus y revient à la fermeture du panneau de l'album.
+    // Identifiant de la carte : le focus y revient à la fermeture du panneau de l'album
+    // (OnParametersSet le recompose depuis la clé « album:<id> »).
     private static string CardId(LibraryEntry e) => "biblio-" + e.Kind + "-" + e.Id;
 
     private string SubtitleOf(LibraryEntry e) => e.Artist ?? Loc["library.playlist"];
@@ -244,7 +310,7 @@ else
             <div class="alb-meta">
                 <div class="alb-titre" title="@e.Title">@e.Title</div>
                 <div class="alb-sous">@SubtitleOf(e)</div>
-                @(Status(e))
+                <LibraryStatus Entry="e" />
             </div>
         </a>;
 
@@ -261,19 +327,8 @@ else
                 <div class="rt" title="@e.Title">@e.Title</div>
                 <div class="rm">@SubtitleOf(e)</div>
             </div>
-            @(Status(e))
+            <LibraryStatus Entry="e" />
         </a>;
-
-    // Complet, « 3 sur 12 » (un constat, sans mot d'erreur), ou « 3 pistes » tant que le total
-    // n'est pas connu : ni complet ni incomplet.
-    private RenderFragment Status(LibraryEntry e)
-    {
-        if (e.IsComplete)
-            return @<div class="biblio-etat complet"><NavIcon Name="check" /><span>@Loc["library.complete"]</span></div>;
-        if (e.TrackTotal > 0)
-            return @<div class="biblio-etat partiel"><i class="biblio-demi" aria-hidden="true"></i><span>@Loc.T("library.progress", e.Obtained, e.TrackTotal)</span></div>;
-        return @<div class="biblio-etat"><span>@Loc.P("search.trackCount", e.Obtained)</span></div>;
-    }
 
     public override void Dispose()
     {

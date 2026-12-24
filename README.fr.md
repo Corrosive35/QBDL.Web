@@ -31,6 +31,8 @@ Application web auto-hébergée pour télécharger de la musique en haute qualit
 - **Recherche** — Recherche d'albums, de pistes ou d'artistes sur Qobuz directement depuis
   l'interface, avec tri par titre, artiste, date de sortie, qualité ou nombre de pistes ; la liste
   des pistes d'un album s'ouvre depuis sa carte, pour ne télécharger que les pistes cochées
+- **Bibliothèque** — Les albums et playlists téléchargés par chaque utilisateur, avec les pistes
+  obtenues (« 3 sur 12 ») ; un album s'ouvre pour télécharger les pistes qui manquent
 - **Téléchargements en lot** — Collez plusieurs URL et téléchargez-les toutes d'un coup
 - **4 niveaux de qualité** — MP3 320, FLAC 16 bits, FLAC 24 bits (jusqu'à 96 kHz), FLAC 24 bits
   (jusqu'à 192 kHz)
@@ -109,7 +111,7 @@ Ouvrez ensuite votre navigateur à l'adresse **http://localhost:8080**
 | Chemin | Description |
 |------|-------------|
 | `/downloads` | Dossier où sont enregistrés les fichiers musicaux téléchargés |
-| `/config` | Configuration persistante : `settings.json` (compte Qobuz partagé), `users.json` (comptes et leurs réglages), `logs/` (journal de téléchargement de chaque compte) et `queue/` (file d'attente de chaque compte) |
+| `/config` | Configuration persistante : `settings.json` (compte Qobuz partagé), `users.json` (comptes et leurs réglages), `logs/` (journal de téléchargement de chaque compte), `queue/` (file d'attente de chaque compte) et `library/` (bibliothèque de chaque compte) |
 
 ### Droits sur les fichiers
 

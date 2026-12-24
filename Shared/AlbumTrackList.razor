@@ -1,0 +1,73 @@
+@inherits LocalizedComponentBase
+
+@* Liste des pistes d'un album à cocher, commune à la Recherche (« Pistes ») et à la Bibliothèque
+   (album ouvert) : nombre de pistes cochées et « Tout cocher », puis les pistes, groupées par disque
+   quand l'album en a plusieurs. Les pistes déjà obtenues portent la mention « Déjà téléchargé »,
+   dans le libellé de la case pour être lue avec elle. L'état (cases, pistes obtenues) appartient à
+   la page, qui le passe ici. *@
+<div class="results-head">
+    <span class="results-count" role="status">@Loc.P("search.album.checked", CheckedCount, Items.Count)</span>
+    <span class="results-tools">
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="OnToggleAll">@(CheckedCount == Items.Count ? Loc["search.album.uncheckAll"] : Loc["search.album.checkAll"])</button>
+    </span>
+</div>
+<div class="alb-tracks-list">
+    @foreach (var disc in Items.GroupBy(t => t.MediaNumber))
+    {
+        if (MultiDisc)
+        {
+            <div class="alb-tracks-disc">@Loc.T("search.album.disc", disc.Key)</div>
+        }
+        foreach (var track in disc)
+        {
+            var trackId = track.Id;
+            var trackTitle = track.Title + (track.Version != null ? $" ({track.Version})" : "");
+            <label class="setting-item alb-track" @key="trackId">
+                <input type="checkbox" checked="@(Checked.Contains(trackId))" @onchange="() => OnToggle.InvokeAsync(trackId)" />
+                <span class="alb-track-num">@track.TrackNumber.ToString("00")</span>
+                <span class="alb-track-title">
+                    @trackTitle
+                    @if (Done.Contains(trackId))
+                    {
+                        @* L'espace sépare titre et mention à la lecture ; à l'écran, la
+                           mention passe à la ligne. *@
+                        @(" ")
+                        <span class="r-etat alb-track-etat">@Loc["queue.doneMark"]</span>
+                    }
+                </span>
+                <span class="alb-track-meta">
+                    <span>@Duration(track.Duration)</span>
+                    @if (track.MaximumBitDepth > 0)
+                    {
+                        <span>@(track.MaximumBitDepth)bit/@(track.MaximumSamplingRate)kHz</span>
+                    }
+                </span>
+            </label>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<QobuzTrack> Items { get; set; } = Array.Empty<QobuzTrack>();
+
+    /// <summary>Pistes cochées : ensemble tenu par la page, modifié par elle à chaque OnToggle.</summary>
+    [Parameter, EditorRequired] public IReadOnlySet<int> Checked { get; set; } = new HashSet<int>();
+
+    /// <summary>Pistes déjà obtenues (DownloadService.DoneTracksOf).</summary>
+    [Parameter] public IReadOnlySet<int> Done { get; set; } = new HashSet<int>();
+
+    [Parameter] public EventCallback<int> OnToggle { get; set; }
+
+    /// <summary>« Tout cocher », ou « Tout décocher » quand toutes le sont.</summary>
+    [Parameter] public EventCallback OnToggleAll { get; set; }
+
+    private int CheckedCount => Items.Count(t => Checked.Contains(t.Id));
+    private bool MultiDisc => Items.Select(t => t.MediaNumber).Distinct().Count() > 1;
+
+    // 3:07, ou 1:02:45 au-delà d'une heure.
+    public static string Duration(int seconds)
+    {
+        var d = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return d.TotalHours >= 1 ? $"{(int)d.TotalHours}:{d.Minutes:00}:{d.Seconds:00}" : $"{d.Minutes}:{d.Seconds:00}";
+    }
+}

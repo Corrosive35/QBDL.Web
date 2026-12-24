@@ -27,6 +27,8 @@ A self-hosted web application for downloading high-quality music from Qobuz. Bui
 - **Search** — Search Qobuz by albums, tracks, or artists directly from the UI, with sorting by
   title, artist, release date, quality or track count; an album's track list opens from its card,
   to download only the tracks you check
+- **Library** — The albums and playlists each user has downloaded, with the tracks obtained
+  ("3 of 12"); an album opens to download its missing tracks
 - **Batch downloads** — Paste multiple URLs and download them all at once
 - **4 quality levels** — MP3 320, FLAC 16-bit, FLAC 24-bit (up to 96kHz), FLAC 24-bit (up to 192kHz)
 - **Full metadata tagging** — ID3v2.4 (MP3) and Vorbis Comments (FLAC) with 25+ configurable tags
@@ -101,7 +103,7 @@ Open your browser at **http://localhost:8080**
 | Path | Description |
 |------|-------------|
 | `/downloads` | Where downloaded music files are saved |
-| `/config` | Persistent configuration: `settings.json` (shared Qobuz account), `users.json` (accounts and their settings), `logs/` (each account's download log) and `queue/` (each account's download queue) |
+| `/config` | Persistent configuration: `settings.json` (shared Qobuz account), `users.json` (accounts and their settings), `logs/` (each account's download log), `queue/` (each account's download queue) and `library/` (each account's library) |
 
 ### File permissions
 
