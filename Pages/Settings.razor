@@ -19,7 +19,7 @@
 
     <div class="reglages-menu-col">
         <nav class="reglages-menu" aria-label='@Loc["settings.title"]'>
-            @foreach (var r in Rubriques)
+            @foreach (var r in Rubriques.Where(Visible))
             {
                 var valeur = ValueOf(r.Slug);
                 <a class="reglages-lien @(r.Slug == _rubrique ? "active" : "")" href="/settings/@r.Slug"
@@ -29,16 +29,6 @@
                     {
                         <span class="reglages-lien-valeur">@valeur</span>
                     }
-                    <NavIcon Name="chevron" />
-                </a>
-            }
-            @* Téléphone : plus d'onglet Utilisateurs (la barre n'en tiendrait pas un de plus), la page
-               s'ouvre d'ici. Au bureau, la barre latérale garde son lien : le CSS masque celui-ci. *@
-            @if (Guard.IsAdmin)
-            {
-                <a class="reglages-lien reglages-lien-users" href="/users">
-                    <span class="reglages-lien-nom">@Loc["nav.users"]</span>
-                    <span class="reglages-lien-valeur">@Loc.P("settings.users.count", Users.All().Count)</span>
                     <NavIcon Name="chevron" />
                 </a>
             }
@@ -140,7 +130,7 @@
                     <div style="font-size:0.8em;color:var(--text-secondary);margin-top:4px;">
                         @if (Guard.IsAdmin)
                         {
-                            <span>@Loc["settings.folder.adminHint"] <a href="/users">@Loc["nav.users"]</a></span>
+                            <span>@Loc["settings.folder.adminHint"] <a href="/settings/utilisateurs">@Loc["settings.nav.users"]</a></span>
                         }
                         else
                         {
@@ -289,6 +279,12 @@
                     </form>
                 </div>
                 break;
+
+            case "utilisateurs":
+                @* OnParametersSet n'ouvre cette rubrique qu'à un administrateur ; le composant le
+                   revérifie au chargement et à chaque action. *@
+                <UsersSection />
+                break;
         }
     </section>
 </div>
@@ -314,20 +310,25 @@
     private string _rubrique = Rubriques[0].Slug;
     private bool _index = true;
 
-    // Adresse (Slug) et suffixe des clés de traduction settings.nav.* (Key), dans l'ordre de la liste.
-    private static readonly (string Slug, string Key)[] Rubriques =
+    // Adresse (Slug), suffixe des clés de traduction settings.nav.* (Key) et rubrique réservée aux
+    // administrateurs (AdminOnly), dans l'ordre de la liste.
+    private static readonly (string Slug, string Key, bool AdminOnly)[] Rubriques =
     {
-        ("compte-qobuz", "qobuz"),
-        ("qualite", "quality"),
-        ("noms", "names"),
-        ("tags", "tags"),
-        ("pochettes", "artwork"),
-        ("avance", "advanced"),
-        ("apparence", "appearance"),
-        ("mon-compte", "me"),
+        ("compte-qobuz", "qobuz", false),
+        ("qualite", "quality", false),
+        ("noms", "names", false),
+        ("tags", "tags", false),
+        ("pochettes", "artwork", false),
+        ("avance", "advanced", false),
+        ("apparence", "appearance", false),
+        ("mon-compte", "me", false),
+        ("utilisateurs", "users", true),
     };
 
     private static string KeyOf(string slug) => Rubriques.First(r => r.Slug == slug).Key;
+
+    // Relu à chaque rendu : un administrateur qui se retire le rôle ne voit plus la ligne Utilisateurs.
+    private bool Visible((string Slug, string Key, bool AdminOnly) r) => !r.AdminOnly || Guard.IsAdmin;
 
     // Format Qobuz (5 = MP3 320, 6 = FLAC 16bit, 7 = FLAC 24bit <=96kHz, 27 = FLAC 24bit 192kHz) et
     // extension du fichier produit, enregistrés ensemble pour rester cohérents. Le libellé sert aux
@@ -360,7 +361,9 @@
         }
 
         var slug = Rubrique?.ToLowerInvariant();
-        if (slug != null && Rubriques.Any(r => r.Slug == slug))
+        // Une rubrique réservée vaut ici une rubrique inconnue : un compte non administrateur qui
+        // tape son adresse revient à la liste avant tout rendu, sans rien en voir.
+        if (slug != null && Rubriques.Any(r => r.Slug == slug && Visible(r)))
         {
             _rubrique = slug;
             _index = false;
@@ -394,6 +397,7 @@
         "qualite" => Qualities.FirstOrDefault(q => q.Id == S.QualityFormat).Label ?? "",
         "apparence" => Loc[$"settings.appearance.bg.{Appearance.BackgroundOf(Guard.Account)}"],
         "mon-compte" => Guard.Account?.Username ?? "",
+        "utilisateurs" => Loc.P("settings.users.count", Users.All().Count),
         _ => "",
     };
 

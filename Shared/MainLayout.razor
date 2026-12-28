@@ -157,12 +157,15 @@ else
                     <NavLink class="nav-link" href="/bibliotheque">
                         <NavIcon Name="library" /><span>@Loc["nav.library"]</span>
                     </NavLink>
-                    <NavLink class="nav-link" href="/settings">
+                    @* Pas de NavLink pour Paramètres : allumé sur tout ce qui commence par /settings, il le
+                       serait aussi sur la rubrique Utilisateurs, dont le lien suit et s'allume seul. *@
+                    <a class="@(SettingsLit ? "nav-link active" : "nav-link")" href="/settings"
+                       aria-current="@(SettingsLit ? "page" : null)">
                         <NavIcon Name="settings" /><span>@Loc["nav.settings"]</span>
-                    </NavLink>
+                    </a>
                     @if (account.IsAdmin)
                     {
-                        <NavLink class="nav-link" href="/users">
+                        <NavLink class="nav-link" href="/settings/utilisateurs">
                             <NavIcon Name="users" /><span>@Loc["nav.users"]</span>
                         </NavLink>
                     }
@@ -196,9 +199,9 @@ else
                     <span class="tab-icon"><NavIcon Name="library" /></span>
                     <span class="tab-label">@Loc["nav.library"]</span>
                 </NavLink>
-                @* Pas d'onglet Utilisateurs : la page s'ouvre depuis la liste des Paramètres, dont
-                   l'onglet reste allumé sur /users. Un cinquième onglet couperait « Téléchargement ». *@
-                <NavLink class="@(OnUsersPage ? "tab active" : "tab")" href="/settings">
+                @* Pas d'onglet Utilisateurs : c'est la dernière rubrique des Paramètres, dont l'onglet
+                   reste allumé. Un cinquième onglet couperait « Téléchargement ». *@
+                <NavLink class="tab" href="/settings">
                     <span class="tab-icon"><NavIcon Name="settings" /></span>
                     <span class="tab-label">@Loc["nav.settings"]</span>
                 </NavLink>
@@ -233,10 +236,18 @@ else
 
     [Inject] NavigationManager NavigationManager { get; set; } = default!;
 
-    // Relu à chaque rendu : la mise en page est redessinée à chaque navigation.
-    private bool OnUsersPage =>
-        NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0]
-            .Equals("users", StringComparison.OrdinalIgnoreCase);
+    // Lien Paramètres de la barre latérale : allumé sur /settings et ses rubriques, sauf Utilisateurs,
+    // qui a son propre lien. Relu à chaque rendu : la mise en page est redessinée à chaque navigation.
+    private bool SettingsLit
+    {
+        get
+        {
+            var path = NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0].TrimEnd('/');
+            return (path.Equals("settings", StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase))
+                   && !path.Equals("settings/utilisateurs", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     protected override void OnInitialized()
     {

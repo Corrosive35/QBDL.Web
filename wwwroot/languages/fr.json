@@ -255,6 +255,7 @@
   "settings.nav.advanced": "Options avancées",
   "settings.nav.appearance": "Apparence",
   "settings.nav.me": "Mon compte",
+  "settings.nav.users": "Utilisateurs",
   "settings.account.active": "Actif",
   "settings.users.count.one": "{0} compte",
   "settings.users.count.other": "{0} comptes",
@@ -281,7 +282,7 @@
 
   "settings.folder.title": "Dossier de téléchargement",
   "settings.folder.location": "Emplacement (volume Docker)",
-  "settings.folder.adminHint": "Les dossiers de chaque compte se modifient depuis la page",
+  "settings.folder.adminHint": "Les dossiers de chaque compte se modifient dans la rubrique",
   "settings.folder.userHint": "Fixé par l'administrateur.",
   "settings.quality.title": "Qualité de téléchargement",
   "settings.quality.hint": "Qualité maximale demandée à Qobuz. Si une sortie n'est pas disponible dans ce format, la meilleure qualité inférieure est utilisée.",
@@ -411,7 +412,6 @@
   "common.save": "Enregistrer",
   "common.cancel": "Annuler",
 
-  "users.title": "Utilisateurs",
   "users.create.title": "Nouvel utilisateur",
   "users.create.submit": "Créer",
   "users.initialPassword": "Mot de passe initial",

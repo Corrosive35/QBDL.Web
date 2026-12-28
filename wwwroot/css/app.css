@@ -833,7 +833,7 @@ select {
     margin-top: 12px;
 }
 
-/* Page Utilisateurs */
+/* Rubrique Utilisateurs des Paramètres (UsersSection.razor) */
 .users-list { display: flex; flex-direction: column; }
 
 .user-row {
@@ -886,7 +886,10 @@ select {
     color: var(--text-secondary);
 }
 
-.user-actions { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+/* Les boutons passent sous l'identité quand la ligne manque de place, puis l'un sous l'autre si
+   leur paire est plus large que la ligne (« Confirmer la suppression » en Très grande à 360 px) :
+   seuls sur leur ligne, ils peuvent rétrécir. */
+.user-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .user-edit { flex: 1 1 100%; }
 
@@ -1786,10 +1789,9 @@ select {
 .reglages-lien.active { background: var(--t2-verre-fort); color: var(--t2-texte); font-weight: 600; }
 .reglages-lien-nom { flex: 1 1 auto; min-width: 0; }
 
-/* Valeur rappelée, chevron, ligne Utilisateurs et retour : téléphone seulement (voir plus bas). */
+/* Valeur rappelée, chevron et retour : téléphone seulement (voir plus bas). */
 .reglages-lien-valeur,
 .reglages-lien .nav-icon,
-.reglages-lien-users,
 .reglages-retour { display: none; }
 
 .reglages-rubrique { grid-area: rubrique; min-width: 0; }
@@ -1880,7 +1882,6 @@ select {
     }
 
     .reglages-lien .nav-icon { display: block; flex: none; width: 18px; height: 18px; color: var(--t2-texte-2); }
-    .reglages-lien-users { display: flex; }
 
     .reglages-menu-col .session-page { margin: 28px 0 16px; }
 
@@ -2449,11 +2450,6 @@ select {
 }
 
 /* ── Utilisateurs ─────────────────────────────────────────────────────────── */
-.users-page > h3 {
-    font: 600 var(--t2-taille-page)/1.1 var(--t2-titre);
-    letter-spacing: -.02em;
-}
-
 .users-list .user-row { padding: 12px 0; border-bottom-color: var(--t2-filet); }
 .users-list .session-avatar { flex-shrink: 0; }
 

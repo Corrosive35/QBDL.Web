@@ -66,18 +66,22 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 - **Paramètres en rubriques** : la page Paramètres devient une liste de rubriques (Compte Qobuz,
-  Qualité et dossier, Noms des fichiers, Tags, Pochettes, Options avancées, Mon compte), chacune à
-  sa propre adresse (`/settings/<rubrique>`) : le retour du navigateur, et celui d'Android,
-  ramène à la liste. Au bureau, la liste reste à gauche et `/settings` ouvre la première
-  rubrique ; sous 768 px, `/settings` montre la liste seule, avec la valeur courante à droite quand
-  elle est utile, et chaque rubrique a un lien retour « Paramètres ». Tous les réglages restent,
-  avec la même propriété enregistrée et le même enregistrement immédiat ; une rubrique inconnue
-  ramène à `/settings`.
+  Qualité et dossier, Noms des fichiers, Tags, Pochettes, Options avancées, Mon compte, et
+  Utilisateurs pour les administrateurs), chacune à sa propre adresse (`/settings/<rubrique>`) :
+  le retour du navigateur, et celui d'Android, ramène à la liste. Au bureau, la liste reste à
+  gauche et `/settings` ouvre la première rubrique ; sous 768 px, `/settings` montre la liste
+  seule, avec la valeur courante à droite quand elle est utile, et chaque rubrique a un lien
+  retour « Paramètres ». Tous les réglages restent, avec la même propriété enregistrée et le même
+  enregistrement immédiat ; une rubrique inconnue ramène à `/settings`.
   - Sur téléphone, le bloc Session (langue, déconnexion, version) reste sous la liste.
-  - Sur téléphone, « Utilisateurs » (administrateurs) devient la dernière ligne de cette liste au
-    lieu d'un onglet : avec un onglet de plus, « Téléchargement » serait coupé. L'onglet
-    Paramètres reste allumé sur cette page, qui reçoit le même lien retour. La barre latérale du
-    bureau ne change pas.
+  - **Utilisateurs** devient la dernière rubrique, réservée aux administrateurs, au bureau comme
+    sur téléphone (`/settings/utilisateurs`), avec les mêmes formulaires et les mêmes
+    vérifications : le droit est contrôlé à l'ouverture et à chaque action, et un compte non
+    administrateur est ramené à `/settings` sans rien en voir. Ses champs prennent le style des
+    autres rubriques. La barre latérale garde son lien « Utilisateurs », qui y mène et s'y allume
+    seul ; `/users` reste valide et y mène sans rester dans l'historique. Sur téléphone, c'est la
+    dernière ligne de la liste, avec le nombre de comptes, au lieu d'un onglet : avec un onglet de
+    plus, « Téléchargement » serait coupé.
   - Le changement de mot de passe revient sur Mon compte, les alertes d'abonnement mènent à
     Compte Qobuz, et « modifier dans les paramètres » de Téléchargement à Qualité et dossier.
 - **Noms des fichiers** : au repos, chaque modèle se lit en étiquettes (Artiste, Album, Année…)

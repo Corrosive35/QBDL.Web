@@ -255,6 +255,7 @@
   "settings.nav.advanced": "Advanced options",
   "settings.nav.appearance": "Appearance",
   "settings.nav.me": "My account",
+  "settings.nav.users": "Users",
   "settings.account.active": "Active",
   "settings.users.count.one": "{0} account",
   "settings.users.count.other": "{0} accounts",
@@ -281,7 +282,7 @@
 
   "settings.folder.title": "Download folder",
   "settings.folder.location": "Location (Docker volume)",
-  "settings.folder.adminHint": "Each account's folder is changed from the page",
+  "settings.folder.adminHint": "Each account's folder is changed in",
   "settings.folder.userHint": "Set by the administrator.",
   "settings.quality.title": "Download quality",
   "settings.quality.hint": "Maximum quality requested from Qobuz. If a release is not available in this format, the best lower quality is used instead.",
@@ -411,7 +412,6 @@
   "common.save": "Save",
   "common.cancel": "Cancel",
 
-  "users.title": "Users",
   "users.create.title": "New user",
   "users.create.submit": "Create",
   "users.initialPassword": "Initial password",

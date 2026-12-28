@@ -125,9 +125,9 @@ started with `--user` runs as that user and ignores `PUID` and `PGID`.
 ### Accounts
 
 On a fresh install, the first visit asks you to **create the administrator account**. Administrators
-then manage the other accounts from the **Users** page: create, rename, change role, reset password,
-set the download folder (`/downloads/<username>` by default) or delete. Deleting an account never
-deletes its files.
+then manage the other accounts from **Settings → Users**: create, rename, change role, reset
+password, set the download folder (`/downloads/<username>` by default) or delete. Deleting an
+account never deletes its files.
 
 - **Download folder** — Set by an administrator only, read-only for the user. It must be an absolute
   path and cannot be `/` or inside `/config`.
@@ -343,9 +343,10 @@ QBDL.Web/
 │   ├── Downloader.razor     # Download queue, progress and log
 │   ├── Search.razor         # Search albums, tracks, artists (home page)
 │   ├── Settings.razor       # Per-user settings, shared Qobuz account, own password
-│   └── Users.razor          # Account management (administrators)
+│   └── Users.razor          # Former /users address, leads to Settings → Users
 ├── Shared/
-│   └── MainLayout.razor     # Sidebar, sign-in and first-run screens
+│   ├── MainLayout.razor     # Sidebar, sign-in and first-run screens
+│   └── UsersSection.razor   # Account management, in Settings (administrators)
 ├── Models/
 │   ├── AppSettings.cs       # Shared Qobuz account
 │   ├── UserAccount.cs       # An application account

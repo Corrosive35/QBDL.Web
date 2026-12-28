@@ -134,10 +134,10 @@ utilisateur et ignore `PUID` et `PGID`.
 ### Comptes
 
 Sur une nouvelle installation, la première visite demande de **créer le compte administrateur**.
-Les administrateurs gèrent ensuite les autres comptes depuis la page **Utilisateurs** : création,
-renommage, changement de rôle, réinitialisation du mot de passe, choix du dossier de téléchargement
-(`/downloads/<identifiant>` par défaut) ou suppression. Supprimer un compte ne supprime jamais ses
-fichiers.
+Les administrateurs gèrent ensuite les autres comptes depuis **Paramètres → Utilisateurs** :
+création, renommage, changement de rôle, réinitialisation du mot de passe, choix du dossier de
+téléchargement (`/downloads/<identifiant>` par défaut) ou suppression. Supprimer un compte ne
+supprime jamais ses fichiers.
 
 - **Dossier de téléchargement** — Fixé par un administrateur uniquement, en lecture seule pour
   l'utilisateur. Ce doit être un chemin absolu, qui ne peut être ni `/` ni situé dans `/config`.
@@ -366,9 +366,10 @@ QBDL.Web/
 │   ├── Downloader.razor     # File d'attente, progression et journal
 │   ├── Search.razor         # Recherche d'albums, de pistes, d'artistes (page d'accueil)
 │   ├── Settings.razor       # Réglages par utilisateur, compte Qobuz partagé, son mot de passe
-│   └── Users.razor          # Gestion des comptes (administrateurs)
+│   └── Users.razor          # Ancienne adresse /users, mène à Paramètres → Utilisateurs
 ├── Shared/
-│   └── MainLayout.razor     # Barre latérale, écrans de connexion et de premier lancement
+│   ├── MainLayout.razor     # Barre latérale, écrans de connexion et de premier lancement
+│   └── UsersSection.razor   # Gestion des comptes, dans les Paramètres (administrateurs)
 ├── Models/
 │   ├── AppSettings.cs       # Compte Qobuz partagé
 │   ├── UserAccount.cs       # Un compte de l'application
