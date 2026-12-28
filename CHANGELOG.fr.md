@@ -111,22 +111,26 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Pistes en échec retenues** avec leur élément de la file, avec une raison dans la langue du
   compte (piste que Qobuz ne propose pas en ce moment, non disponible en streaming, connexion
   interrompue, fichier impossible à enregistrer, aucune piste renvoyée, erreur inattendue) ; le
-  détail technique reste au journal. Un album ou une playlist dont des pistes échouent se termine
-  en les listant ; sans aucune piste obtenue, il échoue avec cette raison. Une piste de playlist
-  que Qobuz ne propose plus, un album non disponible en streaming et une piste seule introuvable
+  détail technique reste au journal. Une connexion coupée ou une requête restée sans réponse compte
+  comme une connexion interrompue ; un disque plein ou un dossier sans droit d'écriture, comme un
+  fichier impossible à enregistrer. Un album ou une playlist dont des pistes échouent se termine en
+  les listant ; sans aucune piste obtenue, il échoue avec cette raison. Une piste de playlist que
+  Qobuz ne propose plus, un album non disponible en streaming et une piste seule introuvable
   comptent désormais comme des échecs, là où l'élément se terminait sans fichier. Un album passé
-  avant la fin se termine annulé. Le fichier de la file gagne deux champs facultatifs (pistes en
-  échec, nombre de pistes de l'album entier) : une version antérieure le relit sans perdre
-  d'élément, et y voit un élément terminé.
+  avant la fin se termine annulé. Un élément incomplet ne reçoit pas la marque « Déjà téléchargé »
+  de la Recherche. Le fichier de la file gagne deux champs facultatifs (pistes en échec, nombre de
+  pistes de l'album entier) : une version antérieure le relit sans perdre d'élément, et y voit un
+  élément terminé.
 - **Page Téléchargement** : l'élément en cours devient une carte avec le disque (168 px au bureau,
-  118 px sur téléphone), son titre, un segment par piste, large selon sa durée, celui de la piste en
-  cours se remplissant au fil des octets reçus (une barre unique au-delà de 40 pistes), et le
-  pourcentage avec « Passer » et la croix d'annulation, au bureau comme sur téléphone. Sous les
-  segments, la vitesse à gauche (« 12,4 Mo/s ») et le temps restant estimé à droite (« Encore
-  environ 35 s »), d'après le rythme des 30 dernières secondes ; rien ne s'affiche tant qu'ils ne
-  peuvent pas être mesurés, la carte garde sa hauteur, et aucune des deux valeurs n'est annoncée en
-  continu aux lecteurs d'écran. Une discographie, un label ou les albums favoris indiquent « Album
-  3 sur 24 · Piste 3 sur 5 · titre ». Sous 1280 px, titre et segments passent sous le disque.
+  118 px sur téléphone, 104 px sous 380 px), son titre, un segment par piste, large selon sa durée,
+  celui de la piste en cours se remplissant au fil des octets reçus (une barre unique au-delà de 40
+  pistes), et le pourcentage avec « Passer » et la croix d'annulation, au bureau comme sur
+  téléphone. Sous les segments, la vitesse à gauche (« 12,4 Mo/s ») et le temps restant estimé à
+  droite (« Encore environ 35 s »), d'après le rythme des 30 dernières secondes ; rien ne s'affiche
+  tant qu'ils ne peuvent pas être mesurés, la carte garde sa hauteur, et aucune des deux valeurs
+  n'est annoncée en continu aux lecteurs d'écran. Une discographie, un label ou les albums favoris
+  indiquent « Album 3 sur 24 · Piste 3 sur 5 · titre ». Sous 1280 px, le pourcentage et les actions
+  passent sous les segments ; sous 960 px, titre et segments passent sous le disque.
   - La file prend toute la largeur, avec le journal replié dessous, et les filtres Tout, En
     attente, À reprendre et Terminés avec leur nombre ; l'élément en cours reste dans sa carte.
     « Tout reprendre » relance les éléments en échec entiers et les seules pistes manquantes des
@@ -140,8 +144,15 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
     favorites, où il était sans effet.
   - Sur téléphone, toucher un élément ouvre un menu en bas de l'écran avec ses seules actions
     valables : passer en premier, monter, descendre, relancer, voir les pistes, retirer.
-  - Le champ de lien s'ouvre avec « + Lien Qobuz », « En lot » compris ; sous 420 px, le bouton ne
-    garde que son « + ».
+  - Le champ de lien s'ouvre avec « + Lien Qobuz », « En lot » compris ; sous 385 px (420 px avec
+    une taille de texte plus grande), le bouton ne garde que son « + ».
+
+### Fixed
+- Une requête à Qobuz restée sans réponse (délai dépassé) ne termine plus un élément « Annulé » sans
+  que personne l'ait annulé : c'est un échec, « Connexion interrompue pendant le téléchargement »,
+  après les essais habituels pour une piste.
+- « Passer » pendant la dernière piste d'un album d'une discographie, d'un label ou des albums
+  favoris ne saute plus aussi l'album suivant.
 
 ## [1.11.0] - 2026-12-22
 

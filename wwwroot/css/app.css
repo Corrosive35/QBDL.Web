@@ -1669,16 +1669,30 @@ select {
 /* Retour à la ligne plutôt que débordement, à 360 px comme en « Très grande ». */
 .now-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 
-/* Bureau étroit et tablette : le corps passe sous le disque, le pourcentage et les actions restent
-   à côté du disque. */
+/* Bureau étroit : le corps reste à droite du disque, le pourcentage et les actions passent dessous,
+   le pourcentage à gauche, les actions à droite. */
 @media (max-width: 1279px) {
     .now-panel {
         grid-template-columns: auto minmax(0, 1fr);
-        grid-template-areas: "disque fin" "corps corps";
-        align-items: start;
+        grid-template-areas: "disque corps" "disque fin";
+        row-gap: 12px;
     }
 
-    .now-fin { flex-direction: column; align-items: flex-end; justify-self: end; }
+    .now-corps { align-self: end; }
+    .now-fin { align-self: start; justify-content: space-between; flex-wrap: wrap; }
+}
+
+/* Tablette et téléphone : le corps passe sous le disque ; le pourcentage et les actions restent à
+   côté du disque, l'un sous l'autre. */
+@media (max-width: 959px) {
+    .now-panel {
+        grid-template-areas: "disque fin" "corps corps";
+        align-items: start;
+        row-gap: 16px;
+    }
+
+    .now-corps { align-self: auto; }
+    .now-fin { flex-direction: column; align-items: flex-end; justify-self: end; justify-content: flex-start; }
 }
 
 /* File pleine largeur, journal replié dessous. */
@@ -1778,7 +1792,12 @@ select {
 }
 .dl-file .qrow-actions { grid-column: 3; grid-row: 1 / 3; position: relative; z-index: 1; justify-content: flex-end; }
 
-.qrow-pistes { font-size: calc(15px * var(--t2-facteur)); color: var(--t2-texte-2); }
+.dl-file .qrow-text { align-items: stretch; }
+.dl-file .qrow-text > * { max-width: 100%; }
+.dl-file .qrow-err { white-space: normal; overflow-wrap: anywhere; }
+
+/* Même taille que l'artiste au-dessus ; 15 px dans sa propre colonne, au bureau large. */
+.qrow-pistes { font-size: var(--t2-taille-2); color: var(--t2-texte-2); }
 
 @media (min-width: 1280px) {
     .dl-file .qrow {
@@ -1789,7 +1808,7 @@ select {
 
     .dl-file :is(.qrow-thumb, .qrow-text) { grid-row: auto; align-self: center; }
     .dl-file .qrow-infos { display: contents; }
-    .dl-file .qrow-pistes { grid-column: 3; }
+    .dl-file .qrow-pistes { grid-column: 3; font-size: calc(15px * var(--t2-facteur)); }
     .dl-file .qrow-etat { grid-column: 4; }
     .dl-file .qrow-actions { grid-column: 5; grid-row: auto; }
 }
@@ -1924,6 +1943,8 @@ select {
     .now-status { margin-top: 3px; font-size: calc(14px * var(--t2-facteur)); }
     .now-progress { margin-top: 12px; }
     .now-pct { font-size: calc(34px * var(--t2-facteur)); }
+    .now-actions { gap: 6px; }
+    .now-actions .btn { padding: 8px 14px; }
     .now-mesures { margin-top: 10px; font-size: calc(14px * var(--t2-facteur)); }
 
     .dl-file-barre .biblio-capsules { flex: 1 1 100%; }
@@ -1957,12 +1978,23 @@ select {
 }
 
 /* « + Lien Qobuz » réduit à « + » : avec le titre, le libellé déborderait à 360 px. Il garde son
-   nom accessible. Au-delà, en « Très grande », il passe sous le titre plutôt que de déborder. */
+   nom accessible. Si la place manque encore, il passe sous le titre plutôt que de déborder. */
 .dl-tete { flex-wrap: wrap; }
 
-@media (max-width: 420px) {
+@media (max-width: 384px) {
     .dl-lien { width: var(--t2-cible); padding: 0; }
     .dl-lien-mot { display: none; }
+}
+
+@media (max-width: 420px) {
+    #app:is(.texte-grande, .texte-tres-grande) .dl-lien { width: var(--t2-cible); padding: 0; }
+    #app:is(.texte-grande, .texte-tres-grande) .dl-lien-mot { display: none; }
+}
+
+/* Sous 380 px, disque de 104 px : « Passer » et la croix tiennent à côté, sur une ligne. En grande
+   taille, ils peuvent passer l'un sous l'autre. */
+@media (max-width: 379px) {
+    .now-panel { --sortie: 104px; }
 }
 
 /* Petit écran en « Très grande » : les actions d'une ligne passent sous son texte. */

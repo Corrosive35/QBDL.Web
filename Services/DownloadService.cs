@@ -1217,7 +1217,8 @@ public class DownloadService
         foreach (var it in _queue)
         {
             if (!it.IsFinished) _activeUrls.Add(Key(it.OwnerId, it.Url));
-            else if (it.Status == QueueItemStatus.Completed) _doneUrls.Add(Key(it.OwnerId, it.Url));
+            // Incomplet : des pistes manquent, la Recherche ne le marque pas « déjà téléchargé ».
+            else if (it.Status == QueueItemStatus.Completed && !it.IsIncomplete) _doneUrls.Add(Key(it.OwnerId, it.Url));
 
             if (it.Kind == "track" && it.IsFinished && it.DoneTrackIds is { Count: > 0 } acquired)
             {
@@ -1788,9 +1789,10 @@ public class DownloadService
             lock (_gate) item.StartedAt = null;
             SetStatus(item, QueueItemStatus.Pending);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (run.Ct.IsCancellationRequested)
         {
-            // Annulation utilisateur : on le signale et on enchaîne.
+            // Annulation utilisateur : on le signale et on enchaîne. Un délai dépassé lève la même
+            // exception sans que personne ait annulé : il tombe plus bas, en échec réseau.
             Log(run, l["log.aborted"]);
             SetStatus(item, QueueItemStatus.Cancelled);
         }
@@ -1807,9 +1809,11 @@ public class DownloadService
         {
             Log(run, l.T("log.error", ex.Message));
             _logger.LogError(ex, "Download failed for {Url}", item.Url);
-            // Raison connue (album non diffusable, aucune piste…) : sa phrase, dans la langue du
-            // compte ; le message technique reste au journal.
-            SetStatus(item, QueueItemStatus.Failed, ex is DownloadFailedException known ? ReasonText(l, known.Reason) : ex.Message);
+            // Raison connue (album non diffusable, aucune piste, connexion coupée…) : sa phrase, dans
+            // la langue du compte ; le message technique reste au journal.
+            var reason = ReasonOf(ex);
+            SetStatus(item, QueueItemStatus.Failed,
+                ex is DownloadFailedException || reason != FailureReason.Error ? ReasonText(l, reason) : ex.Message);
         }
         finally
         {
@@ -1875,8 +1879,20 @@ public class DownloadService
 
     private static string ReasonText(LocalizationService.Translator l, FailureReason reason) => l[ReasonKey(reason)];
 
-    private static FailureReason ReasonOf(Exception ex) =>
-        ex is DownloadFailedException known ? known.Reason : FailureReason.Error;
+    /// <summary>
+    /// Raison d'un échec. Réseau : requête refusée ou coupée, délai dépassé (HttpClient lève alors
+    /// une annulation que personne n'a demandée ; celle de l'élément ne passe jamais par ici).
+    /// Disque : droits, disque plein, nom refusé. Les lectures et écritures d'un flux sont classées
+    /// à la source (DownloadStreamToFileAsync) ; une IOException qui arrive nue vient donc du
+    /// système de fichiers (dossier de l'album, fichier temporaire).
+    /// </summary>
+    private static FailureReason ReasonOf(Exception ex) => ex switch
+    {
+        DownloadFailedException known => known.Reason,
+        HttpRequestException or TimeoutException or OperationCanceledException => FailureReason.Interrupted,
+        IOException or UnauthorizedAccessException => FailureReason.WriteFailed,
+        _ => FailureReason.Error
+    };
 
     /// <summary>Retient un échec dans l'élément en cours, aussitôt : un arrêt en cours de passage ne le
     /// perd pas. Une piste déjà listée est remplacée ; un album entier (TrackId 0) s'ajoute.</summary>
@@ -2003,7 +2019,7 @@ public class DownloadService
                     outcome = SegmentState.Done;
                 }
             }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { throw; }
             catch (SubscriptionRequiredException) { throw; }
             catch (Exception ex)
             {
@@ -2148,7 +2164,7 @@ public class DownloadService
                     outcome = SegmentState.Done;
                 }
             }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { throw; }
             catch (SubscriptionRequiredException) { throw; }
             catch (Exception ex)
             {
@@ -2178,12 +2194,18 @@ public class DownloadService
 
             StartPart(run, i + 1, total, AlbumTitle(albums[i]));
             try { await DownloadAlbumAsync(run, albums[i].Id); }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { throw; }
             catch (SubscriptionRequiredException) { throw; }
             catch (Exception ex)
             {
                 Log(run, run.L.T("log.albumFailed", albums[i].Id, ex.Message));
                 RecordFailure(run, new FailedTrack(0, 0, AlbumTitle(albums[i]), ReasonOf(ex)));
+            }
+            finally
+            {
+                // Album fini, normalement ou non : un « Passer » arrivé après sa dernière piste ne
+                // vise pas l'album suivant.
+                run.Lane.SkipCurrent = false;
             }
         }
     }
@@ -2205,12 +2227,18 @@ public class DownloadService
 
             StartPart(run, i + 1, total, AlbumTitle(albums[i]));
             try { await DownloadAlbumAsync(run, albums[i].Id); }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { throw; }
             catch (SubscriptionRequiredException) { throw; }
             catch (Exception ex)
             {
                 Log(run, run.L.T("log.albumFailed", albums[i].Id, ex.Message));
                 RecordFailure(run, new FailedTrack(0, 0, AlbumTitle(albums[i]), ReasonOf(ex)));
+            }
+            finally
+            {
+                // Album fini, normalement ou non : un « Passer » arrivé après sa dernière piste ne
+                // vise pas l'album suivant.
+                run.Lane.SkipCurrent = false;
             }
         }
     }
@@ -2230,12 +2258,18 @@ public class DownloadService
             run.Ct.ThrowIfCancellationRequested();
             StartPart(run, i + 1, total, AlbumTitle(albums[i]));
             try { await DownloadAlbumAsync(run, albums[i].Id); }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { throw; }
             catch (SubscriptionRequiredException) { throw; }
             catch (Exception ex)
             {
                 Log(run, run.L.T("log.favAlbumFailed", albums[i].Id, ex.Message));
                 RecordFailure(run, new FailedTrack(0, 0, AlbumTitle(albums[i]), ReasonOf(ex)));
+            }
+            finally
+            {
+                // Album fini, normalement ou non : un « Passer » arrivé après sa dernière piste ne
+                // vise pas l'album suivant.
+                run.Lane.SkipCurrent = false;
             }
         }
     }
@@ -2260,7 +2294,7 @@ public class DownloadService
                 fetched = await DownloadSingleTrackAsync(run, tracks[i].Id.ToString());
                 outcome = SegmentState.Done;
             }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { throw; }
             catch (SubscriptionRequiredException) { throw; }
             catch (Exception ex)
             {
@@ -2280,7 +2314,7 @@ public class DownloadService
         {
             run.Ct.ThrowIfCancellationRequested();
             try { await DownloadArtistAsync(run, artist.Id.ToString()); }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { throw; }
             catch (SubscriptionRequiredException) { throw; }
             catch (Exception ex)
             {
@@ -2312,7 +2346,11 @@ public class DownloadService
 
         var configPath = Environment.GetEnvironmentVariable("CONFIG_PATH") ?? "/config";
         var tempDir = Path.Combine(configPath, "qbdlx-temp");
-        Directory.CreateDirectory(tempDir);
+        try { Directory.CreateDirectory(tempDir); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DownloadFailedException(FailureReason.WriteFailed, ex.Message, ex);
+        }
 
         // L'extension suit la qualité réellement servie, le repli pouvant descendre au MP3 320 : elle
         // est recalculée à chaque palier et le chemin final corrigé après coup. L'identifiant de
@@ -2391,10 +2429,18 @@ public class DownloadService
                     qualityError = null;
                     break;
                 }
-                catch (OperationCanceledException) { throw; }
+                catch (OperationCanceledException) when (run.Ct.IsCancellationRequested) { throw; }
                 catch (SubscriptionRequiredException) { throw; }
+                catch (DownloadFailedException ex) when (ex.Reason == FailureReason.WriteFailed)
+                {
+                    // Disque plein ou dossier interdit : une autre qualité ou un autre essai n'y
+                    // changerait rien.
+                    try { if (System.IO.File.Exists(tempFile)) System.IO.File.Delete(tempFile); } catch { }
+                    throw;
+                }
                 catch (Exception ex)
                 {
+                    // Coupure, délai dépassé, réponse refusée : essais habituels, puis qualité inférieure.
                     qualityError = ex;
                     try { if (System.IO.File.Exists(tempFile)) System.IO.File.Delete(tempFile); } catch { }
 
@@ -2436,9 +2482,7 @@ public class DownloadService
             // piste. Sinon, la dernière erreur dit pourquoi ; le réseau est le cas courant.
             if (lastError == null)
                 throw new DownloadFailedException(FailureReason.Unavailable, "Téléchargement impossible (toutes qualités échouées)");
-            throw new DownloadFailedException(
-                lastError is HttpRequestException or IOException or TimeoutException ? FailureReason.Interrupted : FailureReason.Error,
-                lastError.Message, lastError);
+            throw new DownloadFailedException(ReasonOf(lastError), lastError.Message, lastError);
         }
 
         // Qualité servie différente de la demandée : corriger l'extension pour ne pas livrer un MP3 en
@@ -2533,7 +2577,9 @@ public class DownloadService
 
     /// <summary>Télécharge l'URL signée d'un trait ; lève à tout échec, l'appelant gère le repli. Le
     /// segment de la piste repart de zéro à chaque flux, et se remplit au prorata des octets reçus ;
-    /// sans taille annoncée, il reste vide et la piste ne compte qu'à sa fin.</summary>
+    /// sans taille annoncée, il reste vide et la piste ne compte qu'à sa fin. Les échecs sont classés
+    /// ici, où l'on sait encore qui a échoué : la réception (connexion interrompue) ou l'écriture du
+    /// fichier temporaire (disque plein, droits), qui lèvent toutes deux des IOException.</summary>
     private async Task DownloadStreamToFileAsync(ItemRun run, string url, string tempFile)
     {
         var ct = run.Ct;
@@ -2560,20 +2606,56 @@ public class DownloadService
 
         try
         {
-            await using var fs = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.Read, 81920, true);
-            await using var contentStream = await response.Content.ReadAsStreamAsync(ct);
-            int read;
-            while ((read = await contentStream.ReadAsync(buffer, ct)) > 0)
+            FileStream fs;
+            try { fs = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.Read, 81920, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                ct.ThrowIfCancellationRequested();
-                await fs.WriteAsync(buffer.AsMemory(0, read), ct);
-                var received = Interlocked.Add(ref meter.Received, read);
+                throw new DownloadFailedException(FailureReason.WriteFailed, ex.Message, ex);
+            }
 
-                // Cadencement de l'affichage par RaiseProgress(force: false), propre à chaque file.
-                if (totalBytes > 0)
+            await using (fs)
+            {
+                Stream contentStream;
+                try { contentStream = await response.Content.ReadAsStreamAsync(ct); }
+                catch (Exception ex) when (ex is IOException or HttpRequestException)
                 {
-                    SetFraction(run, (double)received / totalBytes);
-                    RaiseProgress(run.Lane, force: false);
+                    throw new DownloadFailedException(FailureReason.Interrupted, ex.Message, ex);
+                }
+
+                await using (contentStream)
+                {
+                    while (true)
+                    {
+                        int read;
+                        try { read = await contentStream.ReadAsync(buffer, ct); }
+                        catch (Exception ex) when (ex is IOException or HttpRequestException)
+                        {
+                            throw new DownloadFailedException(FailureReason.Interrupted, ex.Message, ex);
+                        }
+                        if (read == 0) break;
+
+                        try { await fs.WriteAsync(buffer.AsMemory(0, read), ct); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            throw new DownloadFailedException(FailureReason.WriteFailed, ex.Message, ex);
+                        }
+                        var received = Interlocked.Add(ref meter.Received, read);
+
+                        // Cadencement de l'affichage par RaiseProgress(force: false), propre à chaque file.
+                        if (totalBytes > 0)
+                        {
+                            SetFraction(run, (double)received / totalBytes);
+                            RaiseProgress(run.Lane, force: false);
+                        }
+                    }
+                }
+
+                // Vidage ici plutôt qu'à la fermeture : un disque plein s'y révèle, et reste un échec
+                // d'écriture.
+                try { await fs.FlushAsync(ct); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new DownloadFailedException(FailureReason.WriteFailed, ex.Message, ex);
                 }
             }
         }
@@ -2586,7 +2668,7 @@ public class DownloadService
         var total = Interlocked.Read(ref meter.Received);
         if (totalBytes > 0 && total < totalBytes)
         {
-            throw new IOException($"Téléchargement incomplet : {total}/{totalBytes} octets");
+            throw new DownloadFailedException(FailureReason.Interrupted, $"Téléchargement incomplet : {total}/{totalBytes} octets");
         }
     }
 

@@ -100,21 +100,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or favorite albums, the percentage is that of the current album.
 - **Failed tracks are kept** with their queue item, with a reason in the account's language (track
   not offered by Qobuz at the moment, not available for streaming, connection lost, file could not
-  be saved, no tracks returned, unexpected error); technical details stay in the log. An album or
-  a playlist with failed tracks finishes and lists them; with no track obtained, it fails with
-  that reason. A playlist track that Qobuz no longer offers, an album not available for streaming
-  and a single track that cannot be found now count as failures, where the item used to finish
-  without a file. An album skipped before its end ends as cancelled. The queue file gains two
-  optional fields (failed tracks, number of tracks of the whole album): an earlier version reads it
-  without losing an item and sees such an item as finished.
+  be saved, no tracks returned, unexpected error); technical details stay in the log. A connection
+  cut or a request left unanswered counts as a lost connection; a full disk or a folder without
+  write access, as a file that could not be saved. An album or a playlist with failed tracks
+  finishes and lists them; with no track obtained, it fails with that reason. A playlist track that
+  Qobuz no longer offers, an album not available for streaming and a single track that cannot be
+  found now count as failures, where the item used to finish without a file. An album skipped before
+  its end ends as cancelled. An incomplete item does not get the "Already downloaded" mark in
+  Search. The queue file gains two optional fields (failed tracks, number of tracks of the whole
+  album): an earlier version reads it without losing an item and sees such an item as finished.
 - **Download page**: the current item becomes a card with the disc (168 px on desktop, 118 px on
-  phone), its title, one segment per track, as wide as its duration, the current one filling as
-  bytes arrive (a single bar beyond 40 tracks), and the percentage with "Skip" and the cancel
-  cross, on desktop as on phone. Below the segments, the speed on the left ("12.4 MB/s") and the
-  estimated time remaining on the right ("About 35 s left"), from the pace of the last 30 seconds;
-  nothing shows until they can be measured, the card keeps its height, and neither value is
-  announced continuously to screen readers. A discography, a label or favorite albums read
-  "Album 3 of 24 · Track 3 of 5 · title". Below 1280 px, the title and segments move under the disc.
+  phone, 104 px below 380 px), its title, one segment per track, as wide as its duration, the
+  current one filling as bytes arrive (a single bar beyond 40 tracks), and the percentage with
+  "Skip" and the cancel cross, on desktop as on phone. Below the segments, the speed on the left
+  ("12.4 MB/s") and the estimated time remaining on the right ("About 35 s left"), from the pace of
+  the last 30 seconds; nothing shows until they can be measured, the card keeps its height, and
+  neither value is announced continuously to screen readers. A discography, a label or favorite
+  albums read "Album 3 of 24 · Track 3 of 5 · title". Below 1280 px, the percentage and the actions
+  move under the segments; below 960 px, the title and the segments move under the disc.
   - The queue takes the full width, with the log folded below, and All, Pending, To retry and
     Finished filters with their counts; the current item stays in its card. "Retry all" restarts
     failed items whole and only the missing tracks of incomplete ones; "Clear finished" clears only
@@ -127,8 +130,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     playlist, a single track or favorite tracks, where it had no effect.
   - On phone, touching an item opens a menu at the bottom of the screen with its valid actions
     only: move to the top, up, down, retry, show tracks, remove.
-  - The link field opens with "+ Qobuz link", "Batch" included; below 420 px, the button keeps
-    only its "+".
+  - The link field opens with "+ Qobuz link", "Batch" included; below 385 px (420 px with a larger
+    text size), the button keeps only its "+".
+
+### Fixed
+- A request to Qobuz left unanswered (time-out) no longer ends an item as "Cancelled" when nobody
+  cancelled it: it is a failure, "Connection lost during the download", after the usual retries for
+  a track.
+- "Skip" pressed during the last track of an album in a discography, a label or favorite albums no
+  longer skips the next album as well.
 
 ## [1.11.0] - 2026-12-22
 
