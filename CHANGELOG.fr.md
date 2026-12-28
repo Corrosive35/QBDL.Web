@@ -67,21 +67,22 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Changed
 - **Paramètres en rubriques** : la page Paramètres devient une liste de rubriques (Compte Qobuz,
   Qualité et dossier, Noms des fichiers, Tags, Pochettes, Options avancées, Mon compte, et
-  Utilisateurs pour les administrateurs), chacune à sa propre adresse (`/settings/<rubrique>`) :
-  le retour du navigateur, et celui d'Android, ramène à la liste. Au bureau, la liste reste à
-  gauche et `/settings` ouvre la première rubrique ; sous 768 px, `/settings` montre la liste
-  seule, avec la valeur courante à droite quand elle est utile, et chaque rubrique a un lien
-  retour « Paramètres ». Tous les réglages restent, avec la même propriété enregistrée et le même
-  enregistrement immédiat ; une rubrique inconnue ramène à `/settings`.
+  Utilisateurs pour les administrateurs), chacune à sa propre adresse (`/settings/<rubrique>`) : le
+  retour du navigateur, et celui d'Android, ramène à la liste. Au-delà de 1024 px, la liste reste à
+  gauche et `/settings` ouvre la première rubrique ; à 1024 px et moins, `/settings` montre la liste
+  seule, avec la valeur courante à droite quand elle est utile, et chaque rubrique prend toute la
+  largeur, avec un lien retour « Paramètres » ; entre 769 et 1024 px, la barre latérale reste à
+  gauche. Tous les réglages restent, avec la même propriété enregistrée et le même enregistrement
+  immédiat ; une rubrique inconnue ramène à `/settings`.
   - Sur téléphone, le bloc Session (langue, déconnexion, version) reste sous la liste.
-  - **Utilisateurs** devient la dernière rubrique, réservée aux administrateurs, au bureau comme
-    sur téléphone (`/settings/utilisateurs`), avec les mêmes formulaires et les mêmes
-    vérifications : le droit est contrôlé à l'ouverture et à chaque action, et un compte non
-    administrateur est ramené à `/settings` sans rien en voir. Ses champs prennent le style des
-    autres rubriques. La barre latérale garde son lien « Utilisateurs », qui y mène et s'y allume
-    seul ; `/users` reste valide et y mène sans rester dans l'historique. Sur téléphone, c'est la
-    dernière ligne de la liste, avec le nombre de comptes, au lieu d'un onglet : avec un onglet de
-    plus, « Téléchargement » serait coupé.
+  - **Utilisateurs** devient la dernière rubrique, réservée aux administrateurs, au bureau comme sur
+    téléphone (`/settings/utilisateurs`), avec les mêmes formulaires et les mêmes vérifications : le
+    droit est contrôlé à l'ouverture et à chaque action, et un compte non administrateur est ramené
+    à `/settings` sans rien en voir. Ses champs prennent le style des autres rubriques. La barre
+    latérale garde son lien « Utilisateurs », qui y mène et s'y allume seul ; `/users` reste valide
+    et y mène sans rester dans l'historique. Dans la liste seule, sa ligne indique le nombre de
+    comptes ; sur téléphone, elle remplace un onglet : avec un onglet de plus, « Téléchargement »
+    serait coupé.
   - Le changement de mot de passe revient sur Mon compte, les alertes d'abonnement mènent à
     Compte Qobuz, et « modifier dans les paramètres » de Téléchargement à Qualité et dossier.
 - **Noms des fichiers** : au repos, chaque modèle se lit en étiquettes (Artiste, Album, Année…)
@@ -90,13 +91,13 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   repliée) : toucher une variable l'insère au curseur, là où elle était copiée. Les variantes du
   contrôle parental gardent leur nom technique, et un `%Mot%` inconnu reste du texte simple. Les
   champs portent le nom de ce qu'ils produisent (Dossier de l'artiste, Fichier de piste…).
-  - Un exemple en bas de la rubrique suit la frappe, sans enregistrer à chaque touche ; sur
-    téléphone, pendant la saisie d'un modèle, il passe juste sous ce champ, au-dessus du clavier. Il
-    prend le dernier album terminé du compte, lu une fois à l'ouverture de la rubrique (4 secondes
-    au plus), ou un album inventé, présenté comme tel, s'il n'y en a pas ou que Qobuz ne répond
-    pas ; pendant la saisie du modèle des compilations, des playlists ou des CD, un cas inventé le
-    montre.
-    L'exemple passe par le même code que le téléchargement et n'écrit rien sur le disque.
+  - Un exemple en bas de la rubrique suit la frappe, sans enregistrer à chaque touche ; à 1024 px et
+    moins, pendant la saisie d'un modèle, il passe juste sous ce champ, au-dessus du clavier d'un
+    téléphone ou d'une tablette en portrait. Il prend le dernier album terminé du compte, lu une
+    fois à l'ouverture de la rubrique (4 secondes au plus), ou un album inventé, présenté comme tel,
+    s'il n'y en a pas ou que Qobuz ne répond pas ; pendant la saisie du modèle des compilations, des
+    playlists ou des CD, un cas inventé le montre. L'exemple passe par le même code que le
+    téléchargement et n'écrit rien sur le disque.
 - **Marques « Déjà téléchargé »** de la Recherche tirées de la bibliothèque, pour que les deux
   pages s'accordent et qu'« Effacer les terminés » ne les efface plus ; un album retiré de la
   bibliothèque perd ses marques. Un album obtenu en partie affiche « 3 sur 12 » (ou « 3 pistes »

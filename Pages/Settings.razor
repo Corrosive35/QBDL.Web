@@ -12,8 +12,9 @@
 
 @* Une adresse par rubrique (/settings/<rubrique>) : le retour du navigateur, et celui d'Android
    qui suit l'historique du WebView, ramène à la liste. /settings montre la liste et la première
-   rubrique ; au bureau elles sont côte à côte, sous 768 px la liste reste seule. C'est le CSS qui
-   tranche (is-index), le serveur ne connaissant pas la largeur de l'écran. *@
+   rubrique ; au-delà de 1024 px elles sont côte à côte, en dessous la liste reste seule (à côté de
+   la barre latérale entre 769 et 1024 px). C'est le CSS qui tranche (is-index), le serveur ne
+   connaissant pas la largeur de l'écran. *@
 <div class="reglages @(_index ? "is-index" : "")">
     <h3 class="reglages-titre">@Loc["settings.title"]</h3>
 
@@ -41,7 +42,7 @@
     </div>
 
     <section class="reglages-rubrique" aria-labelledby="rubrique-titre">
-        @* Retour à la liste, sur téléphone seulement : au bureau, la liste reste à gauche. *@
+        @* Retour à la liste, jusqu'à 1024 px : au-delà, la liste reste à gauche. *@
         <a class="reglages-retour" href="/settings"><NavIcon Name="back" /><span>@Loc["settings.title"]</span></a>
         <h4 id="rubrique-titre" class="reglages-rubrique-titre">@Loc[$"settings.nav.{KeyOf(_rubrique)}"]</h4>
 
@@ -306,7 +307,7 @@
     // Rubrique demandée par l'adresse (/settings/qualite…), null sur /settings.
     [Parameter] public string? Rubrique { get; set; }
 
-    // Rubrique affichée, et vrai sur /settings : liste seule sur téléphone, première rubrique au bureau.
+    // Rubrique affichée, et vrai sur /settings : liste seule jusqu'à 1024 px, première rubrique au-delà.
     private string _rubrique = Rubriques[0].Slug;
     private bool _index = true;
 
@@ -371,7 +372,7 @@
         else if (slug == null && _pwdMessageKey != null)
         {
             // Ancienne adresse de retour du changement de mot de passe (/settings?pwd=…) : le
-            // message s'affiche dans Mon compte, y compris sur téléphone.
+            // message s'affiche dans Mon compte, y compris quand la liste est seule.
             _rubrique = "mon-compte";
             _index = false;
         }
@@ -387,8 +388,8 @@
         if (_rubrique != "compte-qobuz") _confirmDisconnect = false;
     }
 
-    /// <summary>Valeur rappelée à droite de la rubrique dans la liste, sur téléphone : vide quand
-    /// elle n'apporte rien.</summary>
+    /// <summary>Valeur rappelée à droite de la rubrique dans la liste seule (1024 px et moins) :
+    /// vide quand elle n'apporte rien.</summary>
     private string ValueOf(string slug) => slug switch
     {
         "compte-qobuz" => !A.HasSubscription ? Loc["account.badge.none"]

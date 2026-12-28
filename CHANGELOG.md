@@ -57,22 +57,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   panel with "Relaunch playlist" and removal.
 
 ### Changed
-- **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality
-  and folder, File names, Tags, Artwork, Advanced options, My account, and Users for
-  administrators), each at its own address (`/settings/<section>`): the browser's back button, and
-  Android's, return to the list. On a computer, the list stays on the left and `/settings` opens
-  the first section; under 768 px, `/settings` shows the list alone, with the current value on the
-  right where it helps, and each section has a "Settings" back link. Every setting stays, with the
-  same stored property and the same immediate saving; an unknown section leads back to
-  `/settings`.
+- **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality and
+  folder, File names, Tags, Artwork, Advanced options, My account, and Users for administrators),
+  each at its own address (`/settings/<section>`): the browser's back button, and Android's, return
+  to the list. Wider than 1024 px, the list stays on the left and `/settings` opens the first
+  section; at 1024 px and below, `/settings` shows the list alone, with the current value on the
+  right where it helps, and each section takes the full width with a "Settings" back link; between
+  769 and 1024 px, the sidebar stays on the left. Every setting stays, with the same stored property
+  and the same immediate saving; an unknown section leads back to `/settings`.
   - On phones, the session block (language, sign out, version) stays under the list.
   - **Users** becomes the last section, for administrators only, on desktop as on phone
     (`/settings/utilisateurs`), with the same forms and checks: rights are verified when it opens
     and on each action, and an account that is not an administrator is taken back to `/settings`
-    without seeing any of it. Its fields take the style of the other sections. The sidebar keeps
-    its "Users" link, which leads there and is the only one lit; `/users` still works and leads
-    there without staying in the history. On phones, it is the last line of the list, with the
-    number of accounts, instead of a tab: with one more tab, "Downloads" would be cut.
+    without seeing any of it. Its fields take the style of the other sections. The sidebar keeps its
+    "Users" link, which leads there and is the only one lit; `/users` still works and leads there
+    without staying in the history. In the list shown alone, its line gives the number of accounts;
+    on phones, it replaces a tab: with one more tab, "Downloads" would be cut.
   - The password change returns to My account, the subscription alerts lead to Qobuz account, and
     "change in settings" on Downloads to Quality and folder.
 - **File names**: at rest, each template reads as labels (Artist, Album, Year…) around its free
@@ -81,12 +81,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it at the cursor, where it used to be copied. Parental-advisory variants keep their technical
   name, and an unknown `%Word%` stays plain text. Fields are named after what they produce (Artist
   folder, Track file…).
-  - An example at the bottom of the section follows typing, without saving at each key; on a phone,
-    while a template is being edited, it moves right below that field, above the keyboard. It uses
-    the account's latest finished album, read once when the section opens (4 seconds at most), or
-    a made-up album, said as such, when there is none or Qobuz cannot be reached; while the
-    compilation, playlist or disc template is being edited, a made-up case shows it. The example
-    goes through the same code as downloads and writes nothing to disk.
+  - An example at the bottom of the section follows typing, without saving at each key; at 1024 px
+    and below, while a template is being edited, it moves right below that field, above the keyboard
+    of a phone or of a tablet in portrait. It uses the account's latest finished album, read once
+    when the section opens (4 seconds at most), or a made-up album, said as such, when there is none
+    or Qobuz cannot be reached; while the compilation, playlist or disc template is being edited, a
+    made-up case shows it. The example goes through the same code as downloads and writes nothing to
+    disk.
 - **"Already downloaded" marks** in Search come from the library, so that both pages agree and
   "Clear finished" no longer removes them; an album removed from the library loses its marks. An
   album only partly obtained shows "3 of 12" (or "3 tracks" while its total is unknown) instead of

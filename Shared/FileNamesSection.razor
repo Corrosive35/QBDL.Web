@@ -10,9 +10,9 @@
    enregistrer, et n'écrit rien sur le disque. *@
 <p class="reglages-intro">@Loc["settings.names.intro"]</p>
 
-@* L'exemple est dans le même conteneur que les champs : sous 768 px, pendant une saisie, le CSS le
-   place juste après le champ en cours (propriété order), pour qu'il reste visible au-dessus du
-   clavier sans déplacer de nœud. Ailleurs, il reste en bas. *@
+@* L'exemple est dans le même conteneur que les champs : jusqu'à 1024 px, pendant une saisie, le
+   CSS le place juste après le champ en cours (propriété order), pour qu'il reste visible au-dessus
+   du clavier sans déplacer de nœud. Ailleurs, il reste en bas. *@
 @{
     var example = BuildExample();
     var activeIndex = _active is null ? Fields.Length : Array.IndexOf(Fields, _active);

@@ -1745,8 +1745,9 @@ select {
 }
 
 /* ── Paramètres ───────────────────────────────────────────────────────────── */
-/* Au bureau : liste des rubriques à gauche, rubrique à droite, sous le titre de la page. La liste
-   suit le défilement (sticky) : on change de rubrique sans remonter en haut d'une longue page. */
+/* Au-delà de 1024 px : liste des rubriques à gauche, rubrique à droite, sous le titre de la page.
+   La liste suit le défilement (sticky) : on change de rubrique sans remonter en haut d'une longue
+   page. */
 .reglages {
     display: grid;
     grid-template-columns: minmax(190px, 230px) minmax(0, 820px);
@@ -1789,7 +1790,7 @@ select {
 .reglages-lien.active { background: var(--t2-verre-fort); color: var(--t2-texte); font-weight: 600; }
 .reglages-lien-nom { flex: 1 1 auto; min-width: 0; }
 
-/* Valeur rappelée, chevron et retour : téléphone seulement (voir plus bas). */
+/* Valeur rappelée, chevron et retour : liste seule, jusqu'à 1024 px (voir plus bas). */
 .reglages-lien-valeur,
 .reglages-lien .nav-icon,
 .reglages-retour { display: none; }
@@ -1847,9 +1848,12 @@ select {
 
 .reglages-rubrique .quality-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 560px; }
 
-/* Téléphone : /settings montre la liste seule, avec la valeur utile à droite ; chaque rubrique
-   devient une page, avec un retour « Paramètres ». */
-@media (max-width: 768px) {
+/* Jusqu'à 1024 px : /settings montre la liste seule, avec la valeur utile à droite ; chaque
+   rubrique devient une page, avec un retour « Paramètres ». Entre 769 et 1024 px, la barre latérale
+   reste à gauche : à côté d'elle, liste et rubrique côte à côte ne laisseraient à la rubrique que
+   202 px à 820 px de large (167 en Très grande). Le bloc Session de la page reste masqué tant que
+   la barre latérale le porte (règle Responsive, sous 768 px). */
+@media (max-width: 1024px) {
     .reglages { display: block; }
     .reglages.is-index .reglages-rubrique { display: none; }
     .reglages:not(.is-index) :is(.reglages-titre, .reglages-menu-col) { display: none; }
@@ -2016,9 +2020,10 @@ select {
     box-shadow: inset 0 0 0 1px var(--t2-filet);
 }
 
-/* Téléphone, pendant une saisie : l'exemple suit le champ en cours, sinon il resterait sous les
-   sept champs, caché par le clavier. Champs aux rangs pairs, exemple au rang impair qui suit. */
-@media (max-width: 768px) {
+/* Jusqu'à 1024 px, où la rubrique est une page à elle seule, pendant une saisie : l'exemple suit le
+   champ en cours, sinon il resterait sous les sept champs, caché par le clavier d'un téléphone ou
+   d'une tablette en portrait. Champs aux rangs pairs, exemple au rang impair qui suit. */
+@media (max-width: 1024px) {
     .tpl-champs:has(.tpl-boite.edition) > .tpl-place { order: var(--tpl-ordre); }
     .tpl-champs:has(.tpl-boite.edition) > .tpl-exemple { order: var(--tpl-exemple-ordre); }
 }
