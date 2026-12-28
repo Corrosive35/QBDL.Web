@@ -6,7 +6,6 @@
   "nav.settings": "Paramètres",
   "nav.logout": "Déconnexion",
   "nav.main": "Navigation principale",
-  "nav.users": "Utilisateurs",
   "shell.now": "En cours",
   "shell.now.aria": "En cours : {0}, {1} %",
   "session.title": "Session",

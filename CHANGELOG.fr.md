@@ -78,11 +78,11 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   - **Utilisateurs** devient la dernière rubrique, réservée aux administrateurs, au bureau comme sur
     téléphone (`/settings/utilisateurs`), avec les mêmes formulaires et les mêmes vérifications : le
     droit est contrôlé à l'ouverture et à chaque action, et un compte non administrateur est ramené
-    à `/settings` sans rien en voir. Ses champs prennent le style des autres rubriques. La barre
-    latérale garde son lien « Utilisateurs », qui y mène et s'y allume seul ; `/users` reste valide
-    et y mène sans rester dans l'historique. Dans la liste seule, sa ligne indique le nombre de
-    comptes ; sur téléphone, elle remplace un onglet : avec un onglet de plus, « Téléchargement »
-    serait coupé.
+    à `/settings` sans rien en voir. Ses champs prennent le style des autres rubriques. Le lien
+    « Utilisateurs » quitte la barre latérale, où « Paramètres » reste allumé sur cette rubrique
+    aussi ; `/users` reste valide et y mène sans rester dans l'historique. Dans la liste seule, sa
+    ligne indique le nombre de comptes ; sur téléphone, elle remplace un onglet : avec un onglet de
+    plus, « Téléchargement » serait coupé.
   - Le changement de mot de passe revient sur Mon compte, les alertes d'abonnement mènent à
     Compte Qobuz, et « modifier dans les paramètres » de Téléchargement à Qualité et dossier.
 - **Noms des fichiers** : au repos, chaque modèle se lit en étiquettes (Artiste, Album, Année…)

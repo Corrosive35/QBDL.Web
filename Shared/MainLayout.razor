@@ -157,18 +157,11 @@ else
                     <NavLink class="nav-link" href="/bibliotheque">
                         <NavIcon Name="library" /><span>@Loc["nav.library"]</span>
                     </NavLink>
-                    @* Pas de NavLink pour Paramètres : allumé sur tout ce qui commence par /settings, il le
-                       serait aussi sur la rubrique Utilisateurs, dont le lien suit et s'allume seul. *@
-                    <a class="@(SettingsLit ? "nav-link active" : "nav-link")" href="/settings"
-                       aria-current="@(SettingsLit ? "page" : null)">
+                    @* Pas de lien Utilisateurs : c'est la dernière rubrique des Paramètres, dont le lien
+                       reste allumé, comme l'onglet du téléphone. *@
+                    <NavLink class="nav-link" href="/settings">
                         <NavIcon Name="settings" /><span>@Loc["nav.settings"]</span>
-                    </a>
-                    @if (account.IsAdmin)
-                    {
-                        <NavLink class="nav-link" href="/settings/utilisateurs">
-                            <NavIcon Name="users" /><span>@Loc["nav.users"]</span>
-                        </NavLink>
-                    }
+                    </NavLink>
                 </nav>
                 <NowCard />
                 <div class="nav-spacer"></div>
@@ -235,19 +228,6 @@ else
     private string _userId = "";
 
     [Inject] NavigationManager NavigationManager { get; set; } = default!;
-
-    // Lien Paramètres de la barre latérale : allumé sur /settings et ses rubriques, sauf Utilisateurs,
-    // qui a son propre lien. Relu à chaque rendu : la mise en page est redessinée à chaque navigation.
-    private bool SettingsLit
-    {
-        get
-        {
-            var path = NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0].TrimEnd('/');
-            return (path.Equals("settings", StringComparison.OrdinalIgnoreCase)
-                    || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase))
-                   && !path.Equals("settings/utilisateurs", StringComparison.OrdinalIgnoreCase);
-        }
-    }
 
     protected override void OnInitialized()
     {

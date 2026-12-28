@@ -69,10 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Users** becomes the last section, for administrators only, on desktop as on phone
     (`/settings/utilisateurs`), with the same forms and checks: rights are verified when it opens
     and on each action, and an account that is not an administrator is taken back to `/settings`
-    without seeing any of it. Its fields take the style of the other sections. The sidebar keeps its
-    "Users" link, which leads there and is the only one lit; `/users` still works and leads there
-    without staying in the history. In the list shown alone, its line gives the number of accounts;
-    on phones, it replaces a tab: with one more tab, "Downloads" would be cut.
+    without seeing any of it. Its fields take the style of the other sections. The "Users" link
+    leaves the sidebar, where "Settings" stays lit on this section too; `/users` still works and
+    leads there without staying in the history. In the list shown alone, its line gives the number
+    of accounts; on phones, it replaces a tab: with one more tab, "Downloads" would be cut.
   - The password change returns to My account, the subscription alerts lead to Qobuz account, and
     "change in settings" on Downloads to Quality and folder.
 - **File names**: at rest, each template reads as labels (Artist, Album, Year…) around its free
