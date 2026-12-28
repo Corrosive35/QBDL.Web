@@ -89,7 +89,8 @@
         // Pochettes de la file du compte (en cours, en attente, puis terminés récents), comme sur
         // la page Téléchargement ; retirées en quittant la rubrique.
         var view = Download.QueueViewFor(Guard.UserId, AmbianceService.MaxCovers);
-        Ambiance.SetCovers(this, view.Active.Concat(view.Finished).Select(i => i.Thumbnail));
+        var items = view.Running != null ? view.Pending.Prepend(view.Running) : view.Pending;
+        Ambiance.SetCovers(this, items.Concat(view.Finished).Select(i => i.Thumbnail));
     }
 
     private void Apply(Action<UserAccount> change)

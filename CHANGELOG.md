@@ -93,6 +93,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   album only partly obtained shows "3 of 12" (or "3 tracks" while its total is unknown) instead of
   "Already downloaded". Single tracks finished before the library was created keep their mark from
   the queue.
+- **Real progress**: the percentage follows the duration of the tracks already processed and, for
+  the current track, the bytes received, over the duration of the whole album, playlist or list of
+  favorite tracks; it reaches 100% only at the end. A track without a duration counts as much as
+  the others; when its size is not announced, it counts once finished. In a discography, a label
+  or favorite albums, the percentage is that of the current album.
+- **Failed tracks are kept** with their queue item, with a reason in the account's language (track
+  not offered by Qobuz at the moment, not available for streaming, connection lost, file could not
+  be saved, no tracks returned, unexpected error); technical details stay in the log. An album or
+  a playlist with failed tracks finishes and lists them; with no track obtained, it fails with
+  that reason. A playlist track that Qobuz no longer offers, an album not available for streaming
+  and a single track that cannot be found now count as failures, where the item used to finish
+  without a file. An album skipped before its end ends as cancelled. The queue file gains two
+  optional fields (failed tracks, number of tracks of the whole album): an earlier version reads it
+  without losing an item and sees such an item as finished.
 
 ## [1.11.0] - 2026-12-22
 

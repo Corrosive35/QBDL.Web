@@ -258,7 +258,7 @@
         var all = ids.Count == items.Count;
         var title = _album.Title + (_album.Version != null ? $" ({_album.Version})" : "");
         var result = Download.Enqueue(_me, $"https://play.qobuz.com/album/{_album.Id}", title, _album.Artist?.Name,
-            NonEmpty(_album.Image?.Thumbnail), all ? null : ids, all ? 0 : items.Count);
+            NonEmpty(_album.Image?.Thumbnail), all ? null : ids, all ? 0 : items.Count, items.Count);
         _message = MessageFor(result);
     }
 

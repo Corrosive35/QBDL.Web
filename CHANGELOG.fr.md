@@ -103,6 +103,21 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   bibliothèque perd ses marques. Un album obtenu en partie affiche « 3 sur 12 » (ou « 3 pistes »
   tant que son total est inconnu) au lieu de « Déjà téléchargé ». Les pistes seules terminées
   avant la création de la bibliothèque gardent leur marque, tirée de la file.
+- **Avancement réel** : le pourcentage suit la durée des pistes déjà traitées et, pour la piste en
+  cours, les octets reçus, sur la durée de tout l'album, de la playlist ou des pistes favorites ; il
+  n'atteint 100 % qu'à la fin. Une piste sans durée compte autant que les autres ; quand sa taille
+  n'est pas annoncée, elle compte une fois terminée. Dans une discographie, un label ou les albums
+  favoris, le pourcentage est celui de l'album en cours.
+- **Pistes en échec retenues** avec leur élément de la file, avec une raison dans la langue du
+  compte (piste que Qobuz ne propose pas en ce moment, non disponible en streaming, connexion
+  interrompue, fichier impossible à enregistrer, aucune piste renvoyée, erreur inattendue) ; le
+  détail technique reste au journal. Un album ou une playlist dont des pistes échouent se termine
+  en les listant ; sans aucune piste obtenue, il échoue avec cette raison. Une piste de playlist
+  que Qobuz ne propose plus, un album non disponible en streaming et une piste seule introuvable
+  comptent désormais comme des échecs, là où l'élément se terminait sans fichier. Un album passé
+  avant la fin se termine annulé. Le fichier de la file gagne deux champs facultatifs (pistes en
+  échec, nombre de pistes de l'album entier) : une version antérieure le relit sans perdre
+  d'élément, et y voit un élément terminé.
 
 ## [1.11.0] - 2026-12-22
 

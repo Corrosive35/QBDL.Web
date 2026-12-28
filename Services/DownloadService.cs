@@ -6,11 +6,40 @@ using QBDL.Web.Models;
 
 namespace QBDL.Web.Services;
 
+/// <summary>Pas de valeur « incomplet » : un élément terminé qui garde des pistes en échec
+/// (<see cref="QueueItem.FailedTracks"/>) l'est, et une version antérieure qui relit le fichier de la
+/// file y voit un élément terminé, sans en perdre aucun.</summary>
 public enum QueueItemStatus { Pending, Running, Completed, Failed, Cancelled }
 
 /// <summary>Updated : album déjà en attente, dont la sélection de pistes a été remplacée, à la même
-/// place dans la file.</summary>
+/// place dans la file (ou playlist en attente de quelques pistes, rendue entière).</summary>
 public enum EnqueueResult { Added, Requeued, Updated, AlreadyQueued, InvalidUrl }
+
+/// <summary>Filtres de la page Téléchargement. ToRetry : en échec ou incomplets ; Finished : terminés
+/// sans échec, ou annulés. L'élément en cours n'entre dans aucun : il a sa carte.</summary>
+public enum QueueFilter { All, Pending, ToRetry, Finished }
+
+/// <summary>
+/// Raison d'un échec, enregistrée par son nom dans le fichier de la file et traduite à l'affichage
+/// (queue.reason.*) : elle suit la langue du compte. Le détail technique reste au journal. Un nom
+/// inconnu à la relecture (fichier écrit par une version plus récente) vaut <see cref="FailureReason.Error"/>.
+/// </summary>
+public enum FailureReason { Error, Unavailable, NotStreamable, Interrupted, WriteFailed, NoTracks }
+
+/// <summary>Piste en échec d'un élément. TrackId 0 : un album entier en échec dans une discographie, un
+/// label ou des favoris, dont <paramref name="Title"/> est alors le titre. Number : numéro dans
+/// l'album, ou place dans la playlist.</summary>
+public sealed record FailedTrack(int TrackId, int Number, string Title, FailureReason Reason);
+
+/// <summary>Échec dont la raison est connue : piste ou album que Qobuz ne sert pas, flux coupé,
+/// fichier impossible à écrire.</summary>
+public class DownloadFailedException : Exception
+{
+    public DownloadFailedException(FailureReason reason, string message, Exception? inner = null)
+        : base(message, inner) => Reason = reason;
+
+    public FailureReason Reason { get; }
+}
 
 public class QueueItem
 {
@@ -38,11 +67,24 @@ public class QueueItem
     /// place : remplacée d'un bloc, sous le verrou du service, et jamais pendant un passage.</summary>
     public IReadOnlyList<int>? TrackIds { get; set; }
 
-    /// <summary>Album seulement : pistes à prendre au prochain passage, null pour toute la sélection
-    /// (<see cref="TrackIds"/>). Renseignée quand un album déjà traité est redemandé avec d'autres
-    /// pistes : seules celles-ci partent, les autres l'ont déjà été. Remise à null à la fin du
-    /// passage et par « Relancer ». Mêmes règles de modification que TrackIds.</summary>
+    /// <summary>Album ou playlist : pistes à prendre au prochain passage, null pour toute la sélection
+    /// (<see cref="TrackIds"/>) ou toute la playlist. Renseignée quand un album déjà traité est
+    /// redemandé avec d'autres pistes, et par « Réessayer » sur des pistes en échec : seules celles-ci
+    /// partent, les autres l'ont déjà été. Remise à null à la fin du passage et par « Relancer ».
+    /// Mêmes règles de modification que TrackIds.</summary>
     public IReadOnlyList<int>? PendingTrackIds { get; set; }
+
+    /// <summary>Album seulement : nombre de pistes de l'album entier, pour « 12 pistes » dans la file ;
+    /// 0 tant qu'il n'est pas connu (lien collé, fichier antérieur). Fourni par la Recherche ou la
+    /// Bibliothèque, puis par la fiche de l'album lue au passage. Distinct de TrackTotal, dont 0
+    /// désigne l'album entier. Sous le verrou du service.</summary>
+    public int AlbumTrackCount { get; set; }
+
+    /// <summary>Pistes en échec, gardées d'un passage à l'autre : un passage complet repart d'une
+    /// liste vide ; un passage sur quelques pistes ne touche qu'aux siennes, qui en sortent si elles
+    /// réussissent. Discographie, label et favoris : pistes et albums en échec, comptés seulement.
+    /// Jamais modifiée en place : remplacée d'un bloc, sous le verrou du service.</summary>
+    public IReadOnlyList<FailedTrack> FailedTracks { get; set; } = Array.Empty<FailedTrack>();
 
     /// <summary>Album ou piste seule : pistes acquises, cumulées d'un passage à l'autre. Une piste
     /// compte dès que son fichier est écrit, ou qu'il existait déjà en mode « ignorer » ; une piste
@@ -69,14 +111,44 @@ public class QueueItem
 
     public bool IsFinished =>
         Status is QueueItemStatus.Completed or QueueItemStatus.Failed or QueueItemStatus.Cancelled;
+
+    /// <summary>Terminé, mais des pistes ont échoué : « Incomplet » à l'écran.</summary>
+    public bool IsIncomplete => Status == QueueItemStatus.Completed && FailedTracks.Count > 0;
+
+    /// <summary>En échec ou incomplet : ce que compte le filtre « À reprendre ».</summary>
+    public bool NeedsRetry => Status == QueueItemStatus.Failed || IsIncomplete;
 }
 
+public enum SegmentState : byte { Waiting, Running, Done, Failed }
+
+/// <summary>Pistes du passage en cours, pour les segments de la carte : un poids (la durée) et un état
+/// par piste. Jamais modifié : remplacé d'un bloc à chaque changement, le rendu en lit la référence
+/// une fois et voit donc toujours deux listes de même longueur.</summary>
+public sealed record TrackSegments(IReadOnlyList<double> Weights, IReadOnlyList<SegmentState> States);
+
+/// <summary>
+/// Progression d'un compte. Écrite par le worker de sa file (et par la mesure du débit qu'il démarre),
+/// lue par le rendu sans verrou : des valeurs simples, et des références remplacées d'un bloc.
+/// </summary>
 public class DownloadProgress
 {
+    /// <summary>Avancement du passage en cours (album, playlist, pistes favorites, piste seule), de 0 à
+    /// 100 : durées des pistes traitées, plus celle de la piste en cours au prorata des octets reçus,
+    /// sur la durée de toutes les pistes du passage. 100 seulement quand toutes sont traitées. Dans une
+    /// discographie, un label ou des albums favoris : l'album en cours.</summary>
     public int Percent { get; set; }
-    public string Status { get; set; } = "";
+
+    /// <summary>Titre de la piste en cours ; entre deux albums d'une discographie, celui de l'album.</summary>
     public string CurrentItem { get; set; } = "";
-    public string Speed { get; set; } = "";
+
+    /// <summary>Débit reçu, en octets par seconde, sur les dernières secondes. Négatif tant qu'aucune
+    /// mesure n'existe pour cet élément ; la dernière mesure reste affichée jusqu'à la première du flux
+    /// suivant, et descend vers 0 si le flux se bloque.</summary>
+    public double BytesPerSecond { get; set; } = -1;
+
+    /// <summary>Temps restant estimé pour le passage, en secondes ; négatif quand il ne peut pas
+    /// l'être (premières secondes, durées inconnues, taille du flux non annoncée, flux bloqué).</summary>
+    public double SecondsLeft { get; set; } = -1;
 
     public bool IsRunning { get; set; }
 
@@ -85,27 +157,43 @@ public class DownloadProgress
 
     public QobuzAlbum? CurrentAlbum { get; set; }
 
-    /// <summary>Piste en cours (base 0) et nombre de pistes d'un album ou d'une playlist, pour les
-    /// segments de la page Téléchargement. Steps vaut 0 ailleurs : la page affiche une barre.</summary>
+    /// <summary>Pistes du passage, null hors passage (entre deux albums d'une discographie).</summary>
+    public TrackSegments? Segments { get; set; }
+
+    /// <summary>Piste en cours (base 0) dans <see cref="Segments"/>, et part reçue de son fichier, de 0
+    /// à 1 : 0 tant que sa taille n'est pas annoncée.</summary>
     public int Step { get; set; }
-    public int Steps { get; set; }
+    public double Fraction { get; set; }
+
+    /// <summary>Discographie, label, albums favoris : album en cours (base 1) et nombre d'albums, pour
+    /// « Album 3 sur 24 ». 0 ailleurs.</summary>
+    public int Part { get; set; }
+    public int Parts { get; set; }
 
     /// <summary>Identifiant de l'élément en cours, pour surligner sa ligne sans comparer de libellé.</summary>
     public string? CurrentQueueItemId { get; set; }
 }
 
-/// <summary>File d'un compte pour la page Téléchargement : tous les éléments en cours et en attente,
-/// dans l'ordre de la file, puis les terminés, en échec ou annulés les plus récents d'abord, limités
-/// à ce que la page affiche. Les autres restent gardés, et comptés dans FinishedTotal.</summary>
-public sealed record QueueView(IReadOnlyList<QueueItem> Active, IReadOnlyList<QueueItem> Finished, int FinishedTotal)
+/// <summary>Nombres des filtres de la page Téléchargement, l'élément en cours non compris.</summary>
+public sealed record QueueCounts(int Pending, int ToRetry, int Finished)
 {
-    public int Total => Active.Count + FinishedTotal;
+    public int All => Pending + ToRetry + Finished;
 }
 
-/// <summary>Les champs d'affichage, comme la sélection de pistes d'un album, ne sont connus que
-/// depuis la page Recherche.</summary>
+/// <summary>File d'un compte pour la page Téléchargement, selon un filtre : l'élément en cours, à part ;
+/// les éléments en attente, tous, dans l'ordre de la file ; puis les éléments finis du filtre, les plus
+/// récents d'abord, limités à ce que la page affiche. Les autres restent gardés, et comptés dans
+/// FinishedTotal.</summary>
+public sealed record QueueView(QueueItem? Running, IReadOnlyList<QueueItem> Pending, IReadOnlyList<QueueItem> Finished,
+    int FinishedTotal, QueueCounts Counts)
+{
+    public int Shown => Pending.Count + FinishedTotal;
+}
+
+/// <summary>Les champs d'affichage, comme la sélection de pistes d'un album ou son nombre de pistes, ne
+/// sont connus que depuis les pages Recherche et Bibliothèque.</summary>
 public record QueueRequest(string Url, string? Label = null, string? SubLabel = null, string? Thumbnail = null,
-    IReadOnlyList<int>? TrackIds = null, int TrackTotal = 0);
+    IReadOnlyList<int>? TrackIds = null, int TrackTotal = 0, int AlbumTrackCount = 0);
 
 /// <summary>
 /// Droits de streaming insuffisants. Qobuz ne renvoie pas d'erreur : il sert un extrait MP3 de
@@ -225,9 +313,10 @@ public class DownloadService
     /// éléments (un par utilisateur) peuvent tourner en même temps.</summary>
     private sealed class ItemRun
     {
-        public ItemRun(Lane lane, UserSettings settings, LocalizationService.Translator l, CancellationToken ct)
+        public ItemRun(Lane lane, QueueItem item, UserSettings settings, LocalizationService.Translator l, CancellationToken ct)
         {
             Lane = lane;
+            Item = item;
             Settings = settings;
             L = l;
             Ct = ct;
@@ -235,6 +324,37 @@ public class DownloadService
 
         public Lane Lane { get; }
         public DownloadProgress Progress => Lane.Progress;
+
+        /// <summary>Élément de la file en cours : il retient les pistes en échec, quelle que soit la
+        /// profondeur (album d'une discographie, piste favorite).</summary>
+        public QueueItem Item { get; }
+
+        /// <summary>Album de l'élément « album » passé avant la fin : l'élément finit annulé.</summary>
+        public bool Skipped;
+
+        /// <summary>Pistes acquises pendant ce passage, téléchargées ou déjà sur le disque.</summary>
+        public int Acquired;
+
+        // ─── Passage en cours (album, playlist, pistes favorites, piste seule) ───
+        // Sous Sync : la mesure périodique (Measure) les lit pendant que le worker les écrit. Elle
+        // écrit aussi, sous Sync, les champs de Progress qui en découlent.
+        public readonly object Sync = new();
+        public double[] Weights = Array.Empty<double>();
+        public SegmentState[] States = Array.Empty<SegmentState>();
+        public double WeightTotal;
+        public double WeightProcessed;
+        public int ProcessedCount;
+        public int Current = -1;
+        public double Fraction;
+        /// <summary>Toutes les pistes du passage ont une durée : sans elles, pas de temps restant.</summary>
+        public bool DurationsKnown;
+        /// <summary>Durée de musique reçue des pistes téléchargées à ce passage, piste en cours non
+        /// comprise. Une piste déjà sur le disque ou en échec n'y entre pas.</summary>
+        public double MusicFetched;
+        /// <summary>(instant, musique reçue) des dernières secondes, pour le rythme du passage.</summary>
+        public readonly Queue<(long Tick, double Music)> Rhythm = new();
+        /// <summary>Flux en cours de réception, null entre deux.</summary>
+        public StreamMeter? Stream;
 
         /// <summary>Référence vive : une modification faite dans les Paramètres pendant un téléchargement
         /// s'applique aux pistes suivantes.</summary>
@@ -249,6 +369,54 @@ public class DownloadService
         /// temps sur la même piste ou le même album.</summary>
         public string SessionId { get; } = Guid.NewGuid().ToString("N")[..8];
     }
+
+    /// <summary>Réception d'un flux : octets reçus (Interlocked, écrits par la boucle de lecture) et
+    /// échantillons du débit, lus et écrits sous le Sync de son ItemRun.</summary>
+    private sealed class StreamMeter
+    {
+        public StreamMeter(long total, long now)
+        {
+            Total = total;
+            LastChangeTick = now;
+            _samples.Enqueue((now, 0L));
+        }
+
+        public long Received;
+
+        /// <summary>Taille annoncée (Content-Length), négative si elle ne l'est pas.</summary>
+        public long Total { get; }
+
+        /// <summary>Dernier instant où des octets sont arrivés : au-delà de StallMs, le flux est bloqué.</summary>
+        public long LastChangeTick { get; private set; }
+
+        private long _lastBytes;
+        private readonly Queue<(long Tick, long Bytes)> _samples = new();
+
+        /// <summary>Débit sur les SpeedWindowMs dernières millisecondes ; null tant que la mesure en couvre
+        /// moins de SpeedMinSpanMs. Un flux bloqué descend vers 0 à mesure que la fenêtre avance.</summary>
+        public double? Sample(long now, long bytes)
+        {
+            if (bytes != _lastBytes)
+            {
+                _lastBytes = bytes;
+                LastChangeTick = now;
+            }
+            _samples.Enqueue((now, bytes));
+            while (_samples.Count > 2 && now - _samples.Peek().Tick > SpeedWindowMs) _samples.Dequeue();
+            var (t0, b0) = _samples.Peek();
+            var span = now - t0;
+            return span >= SpeedMinSpanMs ? (bytes - b0) * 1000.0 / span : null;
+        }
+    }
+
+    // Mesure du débit et du temps restant, toutes les 250 ms tant qu'un élément tourne. Débit sur 3 s,
+    // affiché après 0,75 s de flux ; temps restant sur 30 s de rythme, après 5 s de passage.
+    private const int MeasureIntervalMs = 250;
+    private const long SpeedWindowMs = 3000;
+    private const long SpeedMinSpanMs = 750;
+    private const long StallMs = 2000;
+    private const long RhythmWindowMs = 30000;
+    private const long RhythmMinSpanMs = 5000;
 
     public DownloadService(QobuzApiService api, SettingsService settings, UserStore users, TemplateService templates, TaggingService tagging, LocalizationService loc, DownloadLogStore logStore, DownloadQueueStore queueStore, LibraryService library, IHostApplicationLifetime lifetime, ILogger<DownloadService> logger)
     {
@@ -410,22 +578,36 @@ public class DownloadService
     }
 
     /// <summary>Même garantie que <see cref="QueueSnapshot"/>, sans recopier les milliers d'éléments
-    /// terminés que la page n'affiche pas.</summary>
-    public QueueView QueueViewFor(string ownerId, int finishedLimit)
+    /// terminés que la page n'affiche pas. Filtres et nombres sont calculés ici, sur toute la file :
+    /// la page ne reçoit qu'une tranche des éléments finis.</summary>
+    public QueueView QueueViewFor(string ownerId, int finishedLimit, QueueFilter filter = QueueFilter.All)
     {
         lock (_gate)
         {
-            var active = new List<QueueItem>();
+            QueueItem? running = null;
+            var pending = new List<QueueItem>();
             var finished = new List<QueueItem>();
+            int waiting = 0, toRetry = 0, done = 0;
             foreach (var it in _queue)
             {
                 if (it.OwnerId != ownerId) continue;
-                (it.IsFinished ? finished : active).Add(it);
+                if (it.Status == QueueItemStatus.Running) { running = it; continue; }
+                if (it.Status == QueueItemStatus.Pending)
+                {
+                    waiting++;
+                    if (filter is QueueFilter.All or QueueFilter.Pending) pending.Add(it);
+                    continue;
+                }
+                var retry = it.NeedsRetry;
+                if (retry) toRetry++; else done++;
+                if (filter == QueueFilter.All || (filter == QueueFilter.ToRetry && retry)
+                    || (filter == QueueFilter.Finished && !retry))
+                    finished.Add(it);
             }
             var shown = finished.OrderByDescending(i => i.FinishedAt ?? i.EnqueuedAt)
                                 .Take(Math.Max(0, finishedLimit))
                                 .ToList();
-            return new QueueView(active, shown, finished.Count);
+            return new QueueView(running, pending, shown, finished.Count, new QueueCounts(waiting, toRetry, done));
         }
     }
 
@@ -556,8 +738,10 @@ public class DownloadService
 
     /// <param name="trackIds">Album seulement : pistes à télécharger, null pour l'album entier. Une
     /// sélection qui couvre toutes les pistes (<paramref name="trackTotal"/>) vaut l'album entier.</param>
+    /// <param name="albumTrackCount">Album seulement : nombre de pistes de l'album entier, 0 s'il n'est
+    /// pas connu ; retenu pour l'affichage de la file (<see cref="QueueItem.AlbumTrackCount"/>).</param>
     public EnqueueResult Enqueue(string ownerId, string url, string? label = null, string? subLabel = null, string? thumbnail = null,
-        IReadOnlyList<int>? trackIds = null, int trackTotal = 0)
+        IReadOnlyList<int>? trackIds = null, int trackTotal = 0, int albumTrackCount = 0)
     {
         if (!TryParseQobuzUrl(url, out var canonical, out var kind, out var refId))
         {
@@ -570,12 +754,23 @@ public class DownloadService
         // entier ne doit pas partir pour autant si l'appel arrive quand même.
         if (selection is { Count: 0 }) return EnqueueResult.InvalidUrl;
         var selectionTotal = selection == null ? 0 : trackTotal;
+        var trackCount = kind == "album" && albumTrackCount > 0 ? albumTrackCount : 0;
 
         EnqueueResult result;
+        var countChanged = false;
         lock (_gate)
         {
             var existing = _queue.FirstOrDefault(i => i.OwnerId == ownerId
                 && string.Equals(i.Url, canonical, StringComparison.OrdinalIgnoreCase));
+
+            // Nombre de pistes de l'album entier : la Recherche et la Bibliothèque le connaissent, et
+            // il peut avoir changé depuis le dernier passage.
+            if (existing != null && trackCount > 0 && existing.AlbumTrackCount != trackCount)
+            {
+                existing.AlbumTrackCount = trackCount;
+                MarkQueueDirtyLocked(ownerId);
+                countChanged = true;
+            }
 
             if (existing is { Status: QueueItemStatus.Pending } && existing.Kind == "album")
             {
@@ -605,6 +800,13 @@ public class DownloadService
                     MarkQueueDirtyLocked(ownerId);
                     result = EnqueueResult.Updated;
                 }
+            }
+            else if (existing is { Status: QueueItemStatus.Pending, Kind: "playlist", PendingTrackIds: not null })
+            {
+                // Playlist en attente de quelques pistes (« Réessayer ») redemandée : elle repart entière.
+                existing.PendingTrackIds = null;
+                MarkQueueDirtyLocked(ownerId);
+                result = EnqueueResult.Updated;
             }
             else if (existing is { IsFinished: false })
             {
@@ -650,6 +852,7 @@ public class DownloadService
                     Thumbnail = thumbnail,
                     TrackIds = selection,
                     TrackTotal = selectionTotal,
+                    AlbumTrackCount = trackCount,
                     // Vide plutôt que null : null désigne un album entier repris d'un fichier antérieur.
                     DoneTrackIds = kind is "album" or "track" ? Array.Empty<int>() : null
                 });
@@ -668,7 +871,7 @@ public class DownloadService
 
         // Hors verrou : un abonné Blazor poste sur le dispatcher de son circuit, lever l'événement
         // sous _gate inviterait l'interblocage.
-        if (result != EnqueueResult.AlreadyQueued) RaiseQueueChanged(ownerId);
+        if (result != EnqueueResult.AlreadyQueued || countChanged) RaiseQueueChanged(ownerId);
         return result;
     }
 
@@ -700,7 +903,7 @@ public class DownloadService
         int added = 0, requeued = 0, duplicates = 0, invalid = 0;
         foreach (var r in requests)
         {
-            switch (Enqueue(ownerId, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal))
+            switch (Enqueue(ownerId, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal, r.AlbumTrackCount))
             {
                 case EnqueueResult.Added: added++; break;
                 case EnqueueResult.Requeued:
@@ -745,12 +948,20 @@ public class DownloadService
         if (changed) RaiseQueueChanged(ownerId);
     }
 
-    public void ClearFinished(string ownerId)
+    /// <summary>« Effacer les terminés » : ce que compte le filtre Terminés, c'est-à-dire les éléments
+    /// terminés sans échec et les annulés. Les éléments à reprendre restent.</summary>
+    public void ClearFinished(string ownerId) =>
+        RemoveWhere(ownerId, i => i.IsFinished && !i.NeedsRetry);
+
+    /// <summary>Retire les éléments en échec et les incomplets (filtre « À reprendre »).</summary>
+    public void ClearToRetry(string ownerId) => RemoveWhere(ownerId, i => i.NeedsRetry);
+
+    private void RemoveWhere(string ownerId, Predicate<QueueItem> match)
     {
         bool changed;
         lock (_gate)
         {
-            changed = _queue.RemoveAll(i => i.OwnerId == ownerId && i.IsFinished) > 0;
+            changed = _queue.RemoveAll(i => i.OwnerId == ownerId && match(i)) > 0;
             if (changed) ReindexLocked(ownerId);
         }
         if (changed) RaiseQueueChanged(ownerId);
@@ -771,6 +982,33 @@ public class DownloadService
 
     public void MoveUp(string ownerId, string itemId) => Move(ownerId, itemId, -1);
     public void MoveDown(string ownerId, string itemId) => Move(ownerId, itemId, +1);
+
+    /// <summary>« Passer en premier » : l'élément en attente prend la place du premier élément en attente
+    /// de ce compte, qui recule d'un rang avec les suivants. Les éléments des autres comptes et ceux
+    /// qui ne sont pas en attente gardent leur place.</summary>
+    public void MoveToFront(string ownerId, string itemId)
+    {
+        bool changed = false;
+        lock (_gate)
+        {
+            var idx = _queue.FindIndex(i => i.Id == itemId && i.OwnerId == ownerId);
+            var first = _queue.FindIndex(i => i.OwnerId == ownerId && i.Status == QueueItemStatus.Pending);
+            if (idx > first && first >= 0 && _queue[idx].Status == QueueItemStatus.Pending)
+            {
+                // Décalage par échanges successifs avec l'élément en attente précédent : les places
+                // occupées par les autres restent les mêmes.
+                var item = _queue[idx];
+                var places = new List<int>();
+                for (var i = first; i <= idx; i++)
+                    if (_queue[i].OwnerId == ownerId && _queue[i].Status == QueueItemStatus.Pending) places.Add(i);
+                for (var k = places.Count - 1; k > 0; k--) _queue[places[k]] = _queue[places[k - 1]];
+                _queue[places[0]] = item;
+                changed = true;   // l'ordre change, pas les statuts : pas de réindexation
+                MarkQueueDirtyLocked(ownerId);
+            }
+        }
+        if (changed) RaiseQueueChanged(ownerId);
+    }
 
     private void Move(string ownerId, string itemId, int direction)
     {
@@ -806,16 +1044,9 @@ public class DownloadService
             var item = _queue.FirstOrDefault(i => i.Id == itemId && i.OwnerId == ownerId);
             if (item is { IsFinished: true })
             {
-                item.Status = QueueItemStatus.Pending;
-                item.Error = null;
                 // Toute la sélection cumulée, pas seulement les pistes du dernier passage. Les pistes
                 // déjà acquises (DoneTrackIds) restent marquées : leurs fichiers sont sur le disque.
-                item.PendingTrackIds = null;
-                item.StartedAt = null;
-                item.FinishedAt = null;
-                item.EnqueuedAt = DateTime.UtcNow;
-                _queue.Remove(item);
-                _queue.Add(item);
+                RequeueLocked(item, wholeSelection: true);
                 ReindexLocked(ownerId);
                 // « Relancer » est le geste naturel après un renouvellement d'abonnement : il lève
                 // le blocage, sans quoi le clic resterait sans effet.
@@ -825,6 +1056,85 @@ public class DownloadService
             }
         }
         if (changed) RaiseQueueChanged(ownerId);
+    }
+
+    /// <summary>
+    /// « Réessayer » une piste ou « Réessayer les N pistes » d'un album ou d'une playlist incomplets :
+    /// seules ces pistes repartent (<see cref="QueueItem.PendingTrackIds"/>), en fin de file ; les autres
+    /// pistes en échec restent listées. <paramref name="trackIds"/> null : toutes les pistes en échec.
+    /// </summary>
+    public void RetryTracks(string ownerId, string itemId, IReadOnlyCollection<int>? trackIds = null)
+    {
+        bool changed;
+        lock (_gate)
+        {
+            var item = _queue.FirstOrDefault(i => i.Id == itemId && i.OwnerId == ownerId);
+            changed = item != null && RequeueFailedTracksLocked(item, trackIds);
+            if (changed)
+            {
+                ReindexLocked(ownerId);
+                _subscriptionBlocked = false;
+                StartLaneLocked(ownerId);
+            }
+        }
+        if (changed) RaiseQueueChanged(ownerId);
+    }
+
+    /// <summary>
+    /// « Tout reprendre » : les éléments en échec repartent entiers ; les albums et playlists incomplets,
+    /// pour leurs seules pistes en échec ; une discographie, un label ou des favoris incomplets, entiers,
+    /// comme « Relancer ». Dans l'ordre où ils avaient fini.
+    /// </summary>
+    public void RetryAll(string ownerId)
+    {
+        bool changed = false;
+        lock (_gate)
+        {
+            var items = _queue.Where(i => i.OwnerId == ownerId && i.NeedsRetry)
+                              .OrderBy(i => i.FinishedAt ?? i.EnqueuedAt)
+                              .ToList();
+            foreach (var item in items)
+            {
+                if (item.IsIncomplete && RequeueFailedTracksLocked(item, null)) { changed = true; continue; }
+                RequeueLocked(item, wholeSelection: true);
+                changed = true;
+            }
+            if (changed)
+            {
+                ReindexLocked(ownerId);
+                _subscriptionBlocked = false;
+                StartLaneLocked(ownerId);
+            }
+        }
+        if (changed) RaiseQueueChanged(ownerId);
+    }
+
+    /// <summary>Remet en attente un album ou une playlist incomplets pour ces pistes en échec seulement
+    /// (null : toutes). Faux si l'élément n'est pas dans ce cas, ou qu'aucune piste ne correspond.</summary>
+    private bool RequeueFailedTracksLocked(QueueItem item, IReadOnlyCollection<int>? trackIds)
+    {
+        if (!item.IsIncomplete || item.Kind is not ("album" or "playlist")) return false;
+        var wanted = item.FailedTracks.Where(f => f.TrackId > 0).Select(f => f.TrackId);
+        if (trackIds != null) wanted = wanted.Where(id => trackIds.Contains(id));
+        var ids = wanted.Distinct().ToList();
+        if (ids.Count == 0) return false;
+
+        RequeueLocked(item, wholeSelection: false);
+        item.PendingTrackIds = ids;
+        return true;
+    }
+
+    /// <summary>Remet un élément fini en attente, en fin de file. Sous _gate ; l'appelant réindexe.</summary>
+    private void RequeueLocked(QueueItem item, bool wholeSelection)
+    {
+        item.Status = QueueItemStatus.Pending;
+        item.Error = null;
+        if (wholeSelection) item.PendingTrackIds = null;
+        item.StartedAt = null;
+        item.FinishedAt = null;
+        item.EnqueuedAt = DateTime.UtcNow;
+        _queue.Remove(item);
+        _queue.Add(item);
     }
 
     public void ClearLog(string ownerId)
@@ -1086,16 +1396,200 @@ public class DownloadService
 
     private void Log(ItemRun run, string msg) => Log(run.Lane.OwnerId, msg);
 
-    private void UpdateProgress(ItemRun run, int percent, string status, string currentItem = "", int step = 0, int steps = 0)
+    // ─── Passage et mesure ───
+    // Un passage : les pistes d'un album, d'une playlist, des pistes favorites, ou une piste seule. Le
+    // worker en écrit l'état ; la mesure périodique (Measure) le lit. Les deux sous run.Sync, qui
+    // protège aussi les champs de Progress qu'ils en tirent. Événements hors de ce verrou.
+
+    /// <summary>Ouvre un passage : un segment par piste, de largeur proportionnelle à sa durée. Une
+    /// durée absente ou nulle prend la moyenne des autres (toutes égales sans aucune durée) ; le temps
+    /// restant n'est alors pas estimé.</summary>
+    private void BeginPass(ItemRun run, IReadOnlyList<QobuzTrack> tracks)
     {
-        run.Progress.Percent = percent;
-        run.Progress.Status = status;
-        // Remis à zéro par tout appel qui ne parle pas de pistes : des segments restés d'un album
-        // précédent ne doivent pas s'afficher sous une discographie.
-        run.Progress.Step = step;
-        run.Progress.Steps = steps;
-        if (!string.IsNullOrEmpty(currentItem)) run.Progress.CurrentItem = currentItem;
+        var known = tracks.Where(t => t.Duration > 0).Select(t => (double)t.Duration).ToList();
+        var fallback = known.Count > 0 ? known.Average() : 1;
+        var weights = tracks.Select(t => t.Duration > 0 ? t.Duration : fallback).ToArray();
+
+        lock (run.Sync)
+        {
+            run.Weights = weights;
+            run.States = new SegmentState[weights.Length];
+            run.WeightTotal = weights.Sum();
+            run.WeightProcessed = 0;
+            run.ProcessedCount = 0;
+            run.Current = -1;
+            run.Fraction = 0;
+            run.DurationsKnown = weights.Length > 0 && known.Count == weights.Length;
+            run.MusicFetched = 0;
+            run.Rhythm.Clear();
+            run.Rhythm.Enqueue((Environment.TickCount64, 0d));
+
+            var p = run.Progress;
+            p.Segments = new TrackSegments(weights, run.States.ToArray());
+            p.Step = 0;
+            p.Fraction = 0;
+            p.Percent = 0;
+            p.SecondsLeft = -1;
+        }
         RaiseProgress(run.Lane, force: true);
+    }
+
+    /// <summary>Ferme le passage en cours : entre deux albums d'une discographie, la carte ne montre
+    /// plus les segments du précédent.</summary>
+    private void ResetPass(ItemRun run)
+    {
+        lock (run.Sync)
+        {
+            run.Weights = Array.Empty<double>();
+            run.States = Array.Empty<SegmentState>();
+            run.WeightTotal = 0;
+            run.WeightProcessed = 0;
+            run.ProcessedCount = 0;
+            run.Current = -1;
+            run.Fraction = 0;
+            run.DurationsKnown = false;
+            run.MusicFetched = 0;
+            run.Rhythm.Clear();
+
+            var p = run.Progress;
+            p.Segments = null;
+            p.Step = 0;
+            p.Fraction = 0;
+            p.Percent = 0;
+            p.SecondsLeft = -1;
+        }
+        RaiseProgress(run.Lane, force: true);
+    }
+
+    /// <summary>Discographie, label, albums favoris : album <paramref name="part"/> sur
+    /// <paramref name="parts"/>, dont la fiche n'est pas encore lue.</summary>
+    private void StartPart(ItemRun run, int part, int parts, string title)
+    {
+        var p = run.Progress;
+        p.Part = part;
+        p.Parts = parts;
+        p.CurrentAlbum = null;
+        p.CurrentItem = title;
+        ResetPass(run);
+    }
+
+    private void BeginTrack(ItemRun run, int index, string title)
+    {
+        lock (run.Sync)
+        {
+            if (index < 0 || index >= run.States.Length) return;
+            run.Current = index;
+            run.Fraction = 0;
+            run.States[index] = SegmentState.Running;
+
+            var p = run.Progress;
+            p.CurrentItem = title;
+            p.Segments = new TrackSegments(run.Weights, run.States.ToArray());
+            p.Step = index;
+            p.Fraction = 0;
+            p.Percent = PercentLocked(run);
+        }
+        RaiseProgress(run.Lane, force: true);
+    }
+
+    /// <summary>Part reçue du fichier de la piste en cours. Remise à 0 à chaque nouveau flux : un nouvel
+    /// essai ou une qualité inférieure fait repartir le segment de zéro.</summary>
+    private static void SetFraction(ItemRun run, double fraction)
+    {
+        lock (run.Sync)
+        {
+            if (run.Current < 0) return;
+            run.Fraction = Math.Clamp(fraction, 0, 1);
+            run.Progress.Fraction = run.Fraction;
+            run.Progress.Percent = PercentLocked(run);
+        }
+    }
+
+    /// <param name="fetched">Fichier reçu à ce passage : sa durée entre dans le rythme. Une piste déjà
+    /// sur le disque ou en échec compte comme traitée, sans y entrer.</param>
+    private void EndTrack(ItemRun run, int index, SegmentState outcome, bool fetched)
+    {
+        lock (run.Sync)
+        {
+            if (index < 0 || index >= run.States.Length) return;
+            run.States[index] = outcome;
+            run.WeightProcessed += run.Weights[index];
+            run.ProcessedCount++;
+            if (fetched) run.MusicFetched += run.Weights[index];
+            run.Current = -1;
+            run.Fraction = 0;
+
+            var p = run.Progress;
+            p.Segments = new TrackSegments(run.Weights, run.States.ToArray());
+            p.Fraction = 0;
+            p.Percent = PercentLocked(run);
+        }
+        RaiseProgress(run.Lane, force: true);
+    }
+
+    /// <summary>Durées des pistes traitées, plus la piste en cours au prorata des octets reçus, sur la
+    /// durée de tout le passage ; 100 seulement quand toutes les pistes sont traitées.</summary>
+    private static int PercentLocked(ItemRun run)
+    {
+        if (run.WeightTotal <= 0) return 0;
+        if (run.ProcessedCount >= run.Weights.Length) return 100;
+        var done = run.WeightProcessed + (run.Current >= 0 ? run.Weights[run.Current] * run.Fraction : 0);
+        return Math.Clamp((int)(done / run.WeightTotal * 100), 0, 99);
+    }
+
+    /// <summary>
+    /// Toutes les 250 ms tant qu'un élément tourne, hors du worker : un flux bloqué ne rappelle plus
+    /// la boucle de lecture, et le débit doit pourtant descendre. Débit : octets du flux en cours sur
+    /// les 3 dernières secondes, la dernière valeur gardée entre deux flux. Temps restant : durée de
+    /// musique restante du passage divisée par le rythme, c'est-à-dire la musique reçue par seconde
+    /// réelle sur les 30 dernières secondes, temps entre deux pistes compris (adresse du flux, tags).
+    /// Rien pendant les 5 premières secondes du passage, sans durées, sans taille annoncée ou
+    /// quand le flux est bloqué.
+    /// </summary>
+    private void Measure(ItemRun run)
+    {
+        // Rappel de minuterie : une exception qui en sortirait arrêterait le processus.
+        try { MeasureCore(run); }
+        catch (Exception ex) { _logger.LogDebug(ex, "Download measure failed"); }
+    }
+
+    private void MeasureCore(ItemRun run)
+    {
+        var now = Environment.TickCount64;
+        lock (run.Sync)
+        {
+            var p = run.Progress;
+            var stream = run.Stream;
+            var stalled = false;
+            if (stream != null)
+            {
+                if (stream.Sample(now, Interlocked.Read(ref stream.Received)) is double speed)
+                    p.BytesPerSecond = speed;
+                stalled = now - stream.LastChangeTick > StallMs;
+            }
+
+            var left = -1.0;
+            if (run.Weights.Length > 0)
+            {
+                var sized = stream is not { Total: <= 0 };
+                var current = run.Current >= 0 && sized ? run.Weights[run.Current] * run.Fraction : 0;
+                var music = run.MusicFetched + current;
+                run.Rhythm.Enqueue((now, music));
+                while (run.Rhythm.Count > 2 && now - run.Rhythm.Peek().Tick > RhythmWindowMs) run.Rhythm.Dequeue();
+
+                var (t0, m0) = run.Rhythm.Peek();
+                var span = (now - t0) / 1000.0;
+                if (run.DurationsKnown && sized && !stalled && span * 1000 >= RhythmMinSpanMs)
+                {
+                    var rhythm = (music - m0) / span;
+                    var remaining = run.WeightTotal - run.WeightProcessed
+                                    - (run.Current >= 0 ? run.Weights[run.Current] * run.Fraction : 0);
+                    if (rhythm > 0) left = Math.Max(0, remaining) / rhythm;
+                }
+            }
+            p.SecondsLeft = left;
+        }
+        RaiseProgress(run.Lane, force: false);
     }
 
     // ─── Worker ───
@@ -1142,9 +1636,12 @@ public class DownloadService
                         p.CurrentQueueItemId = null;
                         p.CurrentAlbum = null;
                         p.CurrentItem = "";
-                        p.Speed = "";
+                        p.BytesPerSecond = -1;
+                        p.SecondsLeft = -1;
+                        p.Segments = null;
+                        p.Part = 0;
+                        p.Parts = 0;
                         p.Percent = 0;
-                        p.Status = "";
                         AppendLogLocked(lane, _subscriptionBlocked
                             ? l["log.queueBlockedNoSubscription"]
                             : l["log.queueDrained"]);
@@ -1193,9 +1690,9 @@ public class DownloadService
 
         var l = _loc.In(owner.UiLanguage);
 
-        // Culture du propriétaire pour tout ce qui suit — vitesse, dates des messages : le worker
-        // hérite sinon de celle de la requête qui l'a démarré, qui peut être celle d'un autre
-        // utilisateur. Le changement ne vaut que pour cette méthode et ce qu'elle attend.
+        // Culture du propriétaire pour tout ce qui suit — dates des messages : le worker hérite sinon
+        // de celle de la requête qui l'a démarré, qui peut être celle d'un autre utilisateur. Le
+        // changement ne vaut que pour cette méthode et ce qu'elle attend.
         CultureInfo.CurrentCulture = l.Culture;
         CultureInfo.CurrentUICulture = l.Culture;
 
@@ -1205,21 +1702,38 @@ public class DownloadService
         lane.ItemCts = cts;
         lane.SkipCurrent = false;
 
-        var run = new ItemRun(lane, owner.Settings, l, cts.Token);
+        var run = new ItemRun(lane, item, owner.Settings, l, cts.Token);
 
         var p = lane.Progress;
         p.IsRunning = true;
         p.IsComplete = false;
-        p.Percent = 0;
-        p.Speed = "";
+        p.BytesPerSecond = -1;
+        p.Part = 0;
+        p.Parts = 0;
         p.CurrentAlbum = null;
         p.CurrentItem = item.Label;
         p.CurrentQueueItemId = item.Id;
-        RaiseProgress(lane, force: true);
+        ResetPass(run);
+
+        // Passage complet : les échecs du précédent sont oubliés, chaque piste est retentée. Passage
+        // sur quelques pistes (PendingTrackIds) : seules les siennes changent, les autres restent listées.
+        var cleared = false;
+        lock (_gate)
+        {
+            if (item.PendingTrackIds == null && item.FailedTracks.Count > 0)
+            {
+                item.FailedTracks = Array.Empty<FailedTrack>();
+                MarkQueueDirtyLocked(item.OwnerId);
+                cleared = true;
+            }
+        }
+        if (cleared) RaiseQueueChanged(item.OwnerId);
 
         // Séparateur par élément : le journal n'est jamais effacé automatiquement.
         Log(run, l.T("log.queueItemStart", item.Label));
 
+        // Débit et temps restant, mesurés à part du worker (voir Measure).
+        var meter = new Timer(_ => Measure(run), null, MeasureIntervalMs, MeasureIntervalMs);
         try
         {
             Log(run, l["log.checkingLink"]);
@@ -1236,7 +1750,7 @@ public class DownloadService
                     await DownloadSingleTrackAsync(run, item.RefId, item);
                     break;
                 case "playlist":
-                    await DownloadPlaylistAsync(run, item.RefId);
+                    await DownloadPlaylistAsync(run, item.RefId, item.PendingTrackIds);
                     break;
                 case "artist":
                     await DownloadArtistAsync(run, item.RefId);
@@ -1258,14 +1772,19 @@ public class DownloadService
                     throw new NotSupportedException(l.T("log.unsupportedLinkType", item.Kind));
             }
 
-            Log(run, l["log.complete"]);
-            SetStatus(item, QueueItemStatus.Completed);
+            var (status, error, failures) = OutcomeOf(run);
+            if (status == QueueItemStatus.Failed)
+                Log(run, l.T("log.error", error));
+            else if (status == QueueItemStatus.Completed)
+                Log(run, failures > 0 ? l.P("log.incomplete", failures) : l["log.complete"]);
+            SetStatus(item, status, error);
         }
         catch (Exception) when (_appCt.IsCancellationRequested)
         {
             // Arrêt de l'application (docker stop, mise à jour de l'image) : l'élément n'a ni échoué
             // ni été annulé par l'utilisateur. Il repasse en attente, à sa place, et reprendra depuis
-            // le début au démarrage suivant. Rien au journal : le processus s'éteint.
+            // le début au démarrage suivant, avec les mêmes pistes. Rien au journal : le processus
+            // s'éteint.
             lock (_gate) item.StartedAt = null;
             SetStatus(item, QueueItemStatus.Pending);
         }
@@ -1288,24 +1807,115 @@ public class DownloadService
         {
             Log(run, l.T("log.error", ex.Message));
             _logger.LogError(ex, "Download failed for {Url}", item.Url);
-            SetStatus(item, QueueItemStatus.Failed, ex.Message);
+            // Raison connue (album non diffusable, aucune piste…) : sa phrase, dans la langue du
+            // compte ; le message technique reste au journal.
+            SetStatus(item, QueueItemStatus.Failed, ex is DownloadFailedException known ? ReasonText(l, known.Reason) : ex.Message);
         }
         finally
         {
+            // Attend la fin d'une mesure en cours : aucune ne peut réécrire la progression après.
+            await meter.DisposeAsync();
             lane.ItemCts = null;
             cts.Dispose();
             p.CurrentQueueItemId = null;
             p.CurrentAlbum = null;
-            p.Speed = "";
-            RaiseProgress(lane, force: true);
+            p.BytesPerSecond = -1;
+            p.Part = 0;
+            p.Parts = 0;
+            ResetPass(run);
         }
+    }
+
+    /// <summary>
+    /// État final d'un passage allé au bout. Album passé avant la fin : annulé. Des pistes en échec :
+    /// terminé (« Incomplet »), ou en échec si aucune piste n'est acquise — pour un album ou une piste,
+    /// tous passages confondus ; pour une playlist rejouée en partie, elle en avait déjà (elle était
+    /// incomplète) ; ailleurs, à ce passage. L'erreur est alors la raison commune des échecs, ou une
+    /// phrase générale.
+    /// </summary>
+    private (QueueItemStatus Status, string? Error, int Failures) OutcomeOf(ItemRun run)
+    {
+        var item = run.Item;
+        if (run.Skipped) return (QueueItemStatus.Cancelled, null, 0);
+
+        IReadOnlyList<FailedTrack> failed;
+        IReadOnlyList<int>? done;
+        bool partial;
+        lock (_gate)
+        {
+            failed = item.FailedTracks;
+            done = item.DoneTrackIds;
+            partial = item.PendingTrackIds != null;
+        }
+        if (failed.Count == 0) return (QueueItemStatus.Completed, null, 0);
+
+        var nothingAcquired = item.Kind switch
+        {
+            "album" or "track" => done is { Count: 0 },
+            "playlist" => run.Acquired == 0 && !partial,
+            _ => run.Acquired == 0
+        };
+        if (!nothingAcquired) return (QueueItemStatus.Completed, null, failed.Count);
+
+        var reasons = failed.Select(f => f.Reason).Distinct().ToList();
+        var error = reasons.Count == 1 ? ReasonText(run.L, reasons[0]) : run.L["queue.error.nothingAcquired"];
+        return (QueueItemStatus.Failed, error, failed.Count);
+    }
+
+    /// <summary>Clé de traduction de la phrase d'une raison d'échec, pour le journal comme pour la page.</summary>
+    public static string ReasonKey(FailureReason reason) => reason switch
+    {
+        FailureReason.Unavailable => "queue.reason.unavailable",
+        FailureReason.NotStreamable => "queue.reason.notStreamable",
+        FailureReason.Interrupted => "queue.reason.interrupted",
+        FailureReason.WriteFailed => "queue.reason.writeFailed",
+        FailureReason.NoTracks => "queue.reason.noTracks",
+        _ => "queue.reason.error"
+    };
+
+    private static string ReasonText(LocalizationService.Translator l, FailureReason reason) => l[ReasonKey(reason)];
+
+    private static FailureReason ReasonOf(Exception ex) =>
+        ex is DownloadFailedException known ? known.Reason : FailureReason.Error;
+
+    /// <summary>Retient un échec dans l'élément en cours, aussitôt : un arrêt en cours de passage ne le
+    /// perd pas. Une piste déjà listée est remplacée ; un album entier (TrackId 0) s'ajoute.</summary>
+    private void RecordFailure(ItemRun run, FailedTrack failed)
+    {
+        var item = run.Item;
+        lock (_gate)
+        {
+            var others = failed.TrackId > 0
+                ? item.FailedTracks.Where(f => f.TrackId != failed.TrackId)
+                : item.FailedTracks;
+            item.FailedTracks = others.Append(failed).ToList();
+            MarkQueueDirtyLocked(item.OwnerId);
+        }
+        RaiseQueueChanged(item.OwnerId);
+    }
+
+    /// <summary>Nombre de pistes de l'album entier, lu sur sa fiche au passage.</summary>
+    private void SetAlbumTrackCount(QueueItem item, int count)
+    {
+        if (count <= 0) return;
+        bool changed;
+        lock (_gate)
+        {
+            changed = item.AlbumTrackCount != count;
+            if (changed)
+            {
+                item.AlbumTrackCount = count;
+                MarkQueueDirtyLocked(item.OwnerId);
+            }
+        }
+        if (changed) RaiseQueueChanged(item.OwnerId);
     }
 
     // ─── Album ───
 
-    /// <param name="only">Pistes cochées dans la Recherche, null pour toutes. Les autres sont ignorées ;
-    /// dossiers, modèles, pochette, tags et bonus restent ceux de l'album, et chaque fichier garde
-    /// son vrai numéro de piste.</param>
+    /// <param name="only">Pistes cochées dans la Recherche, ou pistes en échec à réessayer ; null pour
+    /// toutes. Les autres sont ignorées ; dossiers, modèles, pochette, tags et bonus restent ceux de
+    /// l'album, et chaque fichier garde son vrai numéro de piste.</param>
     /// <param name="record">Élément « album » de la file, qui retient les pistes acquises ; null quand
     /// l'album fait partie d'une discographie, d'un label ou des favoris.</param>
     private async Task DownloadAlbumAsync(ItemRun run, string albumId, IReadOnlyCollection<int>? only = null,
@@ -1314,21 +1924,21 @@ public class DownloadService
         var album = await _api.GetAlbumFullAsync(albumId);
         run.Progress.CurrentAlbum = album;
 
+        var tracks = album.Tracks?.Items ?? new List<QobuzTrack>();
+        if (record != null) SetAlbumTrackCount(record, tracks.Count > 0 ? tracks.Count : album.TracksCount);
+
         var s = run.Settings;
+        // Non diffusable : un échec, et non plus un album « terminé » sans un fichier.
         if (!album.Streamable && s.StreamableCheck)
-        {
-            Log(run, run.L["log.notStreamable"]);
-            return;
-        }
+            throw new DownloadFailedException(FailureReason.NotStreamable, run.L["log.notStreamable"]);
 
         // Qobuz renvoie parfois une fiche d'album sans aucune piste, puis la bonne quelques minutes
         // plus tard. Sans ce test, l'élément finissait « terminé » sur un dossier ne contenant que
         // la pochette, sans une ligne au journal. Testé avant de créer le dossier : rien n'est écrit
         // sur le disque. L'exception fait échouer l'élément ; dans une discographie, elle est
         // consignée comme l'échec de cet album, et les suivants continuent.
-        var tracks = album.Tracks?.Items ?? new List<QobuzTrack>();
         if (tracks.Count == 0)
-            throw new InvalidOperationException(run.L["log.albumNoTracks"]);
+            throw new DownloadFailedException(FailureReason.NoTracks, run.L["log.albumNoTracks"]);
 
         if (only != null)
         {
@@ -1347,32 +1957,60 @@ public class DownloadService
 
         await DownloadArtworkAsync(run, downloadPath, album);
 
-        int total = tracks.Count;
-
-        for (int i = 0; i < total; i++)
+        BeginPass(run, tracks);
+        for (int i = 0; i < tracks.Count; i++)
         {
             run.Ct.ThrowIfCancellationRequested();
-            if (run.Lane.SkipCurrent) { run.Lane.SkipCurrent = false; Log(run, run.L["log.albumSkipped"]); break; }
+            if (run.Lane.SkipCurrent)
+            {
+                run.Lane.SkipCurrent = false;
+                Log(run, run.L["log.albumSkipped"]);
+                // Élément « album » passé avant la fin : annulé, pas terminé. Dans une discographie,
+                // l'élément continue avec l'album suivant.
+                if (record != null) run.Skipped = true;
+                break;
+            }
 
             var track = tracks[i];
-            UpdateProgress(run, (int)((double)i / total * 100), run.L.T("download.status.track", i + 1, total), _templates.FormatTrackTitle(track), step: i, steps: total);
+            var title = _templates.FormatTrackTitle(track);
+            BeginTrack(run, i, title);
+            var outcome = SegmentState.Failed;
+            var fetched = false;
 
             try
             {
+                // Piste indisponible ou non diffusable : consignée comme avant, et retenue comme un
+                // échec, sans quoi l'album finissait « terminé ».
                 var trackInfo = await _api.GetTrackAsync(track.Id.ToString());
-                if (trackInfo == null) { Log(run, run.L.T("log.trackUnavailable", track.TrackNumber)); continue; }
-                if (!trackInfo.Streamable && s.StreamableCheck) { Log(run, run.L.T("log.trackNotStreamable", track.TrackNumber)); continue; }
-
-                await DownloadTrackToFileAsync(run, "album", album, trackInfo, downloadPath, null);
-                // Retour normal : fichier écrit, ou déjà présent en mode « ignorer ». Une piste en
-                // échec lève, n'est pas retenue, et l'album continue avec la suivante. La
-                // bibliothèque la retient pour tous les chemins : album, discographie, label, favoris.
-                RecordTrackDone(record, track.Id);
-                _library.RecordAlbumTrack(run.Lane.OwnerId, album, track.Id);
+                if (trackInfo == null)
+                {
+                    Log(run, run.L.T("log.trackUnavailable", track.TrackNumber));
+                    RecordFailure(run, new FailedTrack(track.Id, track.TrackNumber, title, FailureReason.Unavailable));
+                }
+                else if (!trackInfo.Streamable && s.StreamableCheck)
+                {
+                    Log(run, run.L.T("log.trackNotStreamable", track.TrackNumber));
+                    RecordFailure(run, new FailedTrack(track.Id, track.TrackNumber, title, FailureReason.NotStreamable));
+                }
+                else
+                {
+                    fetched = await DownloadTrackToFileAsync(run, "album", album, trackInfo, downloadPath, null);
+                    // Retour normal : fichier écrit, ou déjà présent en mode « ignorer ». Une piste en
+                    // échec lève, est retenue comme telle, et l'album continue avec la suivante. La
+                    // bibliothèque la retient pour tous les chemins : album, discographie, label, favoris.
+                    RecordTrackDone(run, record, track.Id);
+                    _library.RecordAlbumTrack(run.Lane.OwnerId, album, track.Id);
+                    outcome = SegmentState.Done;
+                }
             }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
-            catch (Exception ex) { Log(run, run.L.T("log.trackFailed", track.Id, ex.Message)); }
+            catch (Exception ex)
+            {
+                Log(run, run.L.T("log.trackFailed", track.Id, ex.Message));
+                RecordFailure(run, new FailedTrack(track.Id, track.TrackNumber, title, ReasonOf(ex)));
+            }
+            EndTrack(run, i, outcome, fetched);
         }
 
         if (s.DownloadGoodies && album.Goodies != null)
@@ -1389,93 +2027,143 @@ public class DownloadService
 
     // ─── Single Track ───
 
-    /// <param name="record">Élément « piste » de la file, qui retient la piste une fois acquise ; null
-    /// pour les pistes favorites.</param>
-    private async Task DownloadSingleTrackAsync(ItemRun run, string trackId, QueueItem? record = null)
+    /// <param name="record">Élément « piste » de la file, qui retient la piste une fois acquise et en
+    /// fait son passage ; null pour les pistes favorites, dont le passage est la liste.</param>
+    /// <returns>Vrai si le fichier a été reçu, faux s'il était déjà sur le disque.</returns>
+    private async Task<bool> DownloadSingleTrackAsync(ItemRun run, string trackId, QueueItem? record = null)
     {
-        var track = await _api.GetTrackAsync(trackId);
-        if (track == null) { Log(run, run.L["log.trackNotFound"]); return; }
+        // Piste introuvable, ou sans album : un échec, et non plus un élément « terminé » sans fichier.
+        var track = await _api.GetTrackAsync(trackId)
+            ?? throw new DownloadFailedException(FailureReason.Unavailable, run.L["log.trackNotFound"]);
 
         QobuzAlbum? album = null;
         if (track.Album != null)
             album = await _api.GetAlbumFullAsync(track.Album.Id);
 
-        if (album == null) { Log(run, run.L["log.albumInfoUnavailable"]); return; }
+        if (album == null) throw new DownloadFailedException(FailureReason.Unavailable, run.L["log.albumInfoUnavailable"]);
         run.Progress.CurrentAlbum = album;
+
+        if (record != null)
+        {
+            BeginPass(run, new[] { track });
+            BeginTrack(run, 0, _templates.FormatTrackTitle(track));
+        }
 
         var s = run.Settings;
         var downloadPath = _templates.CreatePath(s.DownloadLocation, s.ArtistTemplate, s.AlbumTemplate, null, album, track, null, s);
         Directory.CreateDirectory(downloadPath);
 
         await DownloadArtworkAsync(run, downloadPath, album);
-        await DownloadTrackToFileAsync(run, "track", album, track, downloadPath, null);
-        RecordTrackDone(record, track.Id);
+        var fetched = await DownloadTrackToFileAsync(run, "track", album, track, downloadPath, null);
+        RecordTrackDone(run, record, track.Id);
         // Rangée dans son album, pour une piste seule comme pour une piste favorite.
         _library.RecordAlbumTrack(run.Lane.OwnerId, album, track.Id);
         DeleteTempArtwork(run);
+
+        if (record != null) EndTrack(run, 0, SegmentState.Done, fetched);
+        return fetched;
     }
 
     /// <summary>
     /// Retient une piste acquise pendant le passage de cet élément, aussitôt, sans attendre la fin du
     /// passage : un arrêt ou une annulation en cours d'album ne perd pas les pistes déjà là, et la
-    /// liste des pistes ouverte dans la Recherche les marque au fur et à mesure.
+    /// liste des pistes ouverte dans la Recherche les marque au fur et à mesure. Réussie, elle sort
+    /// aussi des pistes en échec de l'élément.
     /// </summary>
-    private void RecordTrackDone(QueueItem? item, int trackId)
+    /// <param name="record">Élément album ou piste, qui garde ses pistes acquises ; null ailleurs.</param>
+    private void RecordTrackDone(ItemRun run, QueueItem? record, int trackId)
     {
-        if (item == null) return;
+        run.Acquired++;
+        var item = run.Item;
+        var changed = false;
         lock (_gate)
         {
-            var done = item.DoneTrackIds;
+            if (item.FailedTracks.Any(f => f.TrackId == trackId))
+            {
+                item.FailedTracks = item.FailedTracks.Where(f => f.TrackId != trackId).ToList();
+                changed = true;
+            }
             // null : album entier déjà acquis (repris d'un fichier antérieur), rien à ajouter.
-            if (done == null || done.Contains(trackId)) return;
-            item.DoneTrackIds = done.Append(trackId).ToList();
-            MarkQueueDirtyLocked(item.OwnerId);
+            if (record?.DoneTrackIds is { } done && !done.Contains(trackId))
+            {
+                record.DoneTrackIds = done.Append(trackId).ToList();
+                changed = true;
+            }
+            if (changed) MarkQueueDirtyLocked(item.OwnerId);
         }
-        RaiseQueueChanged(item.OwnerId);
+        if (changed) RaiseQueueChanged(item.OwnerId);
     }
 
     // ─── Playlist ───
 
-    private async Task DownloadPlaylistAsync(ItemRun run, string playlistId)
+    /// <param name="only">Pistes en échec à réessayer, null pour toute la playlist.</param>
+    private async Task DownloadPlaylistAsync(ItemRun run, string playlistId, IReadOnlyCollection<int>? only = null)
     {
         var playlist = await _api.GetPlaylistFullAsync(playlistId);
         var tracks = playlist.Tracks?.Items ?? new List<QobuzTrack>();
-        int total = tracks.Count;
+        if (only != null)
+        {
+            var wanted = only.ToHashSet();
+            tracks = tracks.Where(t => wanted.Contains(t.Id)).ToList();
+        }
         var s = run.Settings;
 
-        for (int i = 0; i < total; i++)
+        BeginPass(run, tracks);
+        for (int i = 0; i < tracks.Count; i++)
         {
             run.Ct.ThrowIfCancellationRequested();
             var item = tracks[i];
-            UpdateProgress(run, (int)((double)i / total * 100), run.L.T("download.status.track", i + 1, total), step: i, steps: total);
+            // Place dans la playlist, lue avant que UseItemPosInPlaylist ne la recopie.
+            var number = item.Position > 0 ? item.Position : item.TrackNumber;
+            var title = _templates.FormatTrackTitle(item);
+            BeginTrack(run, i, title);
+            var outcome = SegmentState.Failed;
+            var fetched = false;
 
             try
             {
                 if (s.UseItemPosInPlaylist) item.TrackNumber = item.Position;
 
                 var trackInfo = await _api.GetTrackAsync(item.Id.ToString());
-                if (trackInfo == null) continue;
+                QobuzAlbum? album = trackInfo?.Album != null ? await _api.GetAlbumFullAsync(trackInfo.Album.Id) : null;
+                if (trackInfo == null || album == null)
+                {
+                    // Jusqu'ici passée sans un mot : une piste que Qobuz ne sert pas est un échec.
+                    Log(run, run.L.T("log.trackUnavailable", number));
+                    RecordFailure(run, new FailedTrack(item.Id, number, title, FailureReason.Unavailable));
+                }
+                else
+                {
+                    run.Progress.CurrentAlbum = album;
 
-                QobuzAlbum? album = trackInfo.Album != null ? await _api.GetAlbumFullAsync(trackInfo.Album.Id) : null;
-                if (album == null) continue;
-                run.Progress.CurrentAlbum = album;
+                    var downloadPath = _templates.CreatePath(s.DownloadLocation, s.ArtistTemplate, s.AlbumTemplate, s.PlaylistTemplate, album, item, playlist, s);
+                    Directory.CreateDirectory(downloadPath);
 
-                var downloadPath = _templates.CreatePath(s.DownloadLocation, s.ArtistTemplate, s.AlbumTemplate, s.PlaylistTemplate, album, item, playlist, s);
-                Directory.CreateDirectory(downloadPath);
-
-                await DownloadArtworkAsync(run, downloadPath, album);
-                await DownloadTrackToFileAsync(run, "playlist", album, item, downloadPath, playlist);
-                // Comptée pour la playlist, dont elle rejoint le dossier, pas pour son album.
-                _library.RecordPlaylistTrack(run.Lane.OwnerId, playlist, item.Id);
-                DeleteTempArtwork(run);
+                    await DownloadArtworkAsync(run, downloadPath, album);
+                    fetched = await DownloadTrackToFileAsync(run, "playlist", album, item, downloadPath, playlist);
+                    RecordTrackDone(run, null, item.Id);
+                    // Comptée pour la playlist, dont elle rejoint le dossier, pas pour son album.
+                    _library.RecordPlaylistTrack(run.Lane.OwnerId, playlist, item.Id);
+                    DeleteTempArtwork(run);
+                    outcome = SegmentState.Done;
+                }
             }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
-            catch (Exception ex) { Log(run, run.L.T("log.playlistTrackFailed", item.Id, ex.Message)); }
+            catch (Exception ex)
+            {
+                Log(run, run.L.T("log.playlistTrackFailed", item.Id, ex.Message));
+                RecordFailure(run, new FailedTrack(item.Id, number, title, ReasonOf(ex)));
+            }
+            EndTrack(run, i, outcome, fetched);
         }
     }
 
     // ─── Artist ───
+    // Discographie, label, favoris : un album en échec est consigné, compté dans l'élément (piste 0,
+    // titre de l'album), et les suivants continuent. La carte suit l'album en cours.
+
+    private static string AlbumTitle(QobuzAlbum a) => a.Title + (a.Version != null ? $" ({a.Version})" : "");
 
     private async Task DownloadArtistAsync(ItemRun run, string artistId)
     {
@@ -1488,11 +2176,15 @@ public class DownloadService
             run.Ct.ThrowIfCancellationRequested();
             if (run.Lane.SkipCurrent) { run.Lane.SkipCurrent = false; Log(run, run.L["log.albumSkipped"]); continue; }
 
-            UpdateProgress(run, (int)((double)i / total * 100), run.L.T("download.status.album", i + 1, total), albums[i].Title);
+            StartPart(run, i + 1, total, AlbumTitle(albums[i]));
             try { await DownloadAlbumAsync(run, albums[i].Id); }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
-            catch (Exception ex) { Log(run, run.L.T("log.albumFailed", albums[i].Id, ex.Message)); }
+            catch (Exception ex)
+            {
+                Log(run, run.L.T("log.albumFailed", albums[i].Id, ex.Message));
+                RecordFailure(run, new FailedTrack(0, 0, AlbumTitle(albums[i]), ReasonOf(ex)));
+            }
         }
     }
 
@@ -1511,11 +2203,15 @@ public class DownloadService
             run.Ct.ThrowIfCancellationRequested();
             if (run.Lane.SkipCurrent) { run.Lane.SkipCurrent = false; continue; }
 
-            UpdateProgress(run, (int)((double)i / total * 100), run.L.T("download.status.album", i + 1, total), albums[i].Title);
+            StartPart(run, i + 1, total, AlbumTitle(albums[i]));
             try { await DownloadAlbumAsync(run, albums[i].Id); }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
-            catch (Exception ex) { Log(run, run.L.T("log.albumFailed", albums[i].Id, ex.Message)); }
+            catch (Exception ex)
+            {
+                Log(run, run.L.T("log.albumFailed", albums[i].Id, ex.Message));
+                RecordFailure(run, new FailedTrack(0, 0, AlbumTitle(albums[i]), ReasonOf(ex)));
+            }
         }
     }
 
@@ -1532,29 +2228,46 @@ public class DownloadService
         for (int i = 0; i < total; i++)
         {
             run.Ct.ThrowIfCancellationRequested();
-            UpdateProgress(run, (int)((double)i / total * 100), run.L.T("download.status.favAlbum", i + 1, total));
+            StartPart(run, i + 1, total, AlbumTitle(albums[i]));
             try { await DownloadAlbumAsync(run, albums[i].Id); }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
-            catch (Exception ex) { Log(run, run.L.T("log.favAlbumFailed", albums[i].Id, ex.Message)); }
+            catch (Exception ex)
+            {
+                Log(run, run.L.T("log.favAlbumFailed", albums[i].Id, ex.Message));
+                RecordFailure(run, new FailedTrack(0, 0, AlbumTitle(albums[i]), ReasonOf(ex)));
+            }
         }
     }
 
+    /// <summary>Pistes favorites : un seul passage pour toute la liste, comme une playlist.</summary>
     private async Task DownloadFavoritesTracksAsync(ItemRun run)
     {
         var favs = await _api.GetFavoritesAsync(_settings.Settings.UserId, "tracks");
         if (favs?.Tracks?.Items == null) return;
 
         var tracks = favs.Tracks.Items;
-        int total = tracks.Count;
-        for (int i = 0; i < total; i++)
+        BeginPass(run, tracks);
+        for (int i = 0; i < tracks.Count; i++)
         {
             run.Ct.ThrowIfCancellationRequested();
-            UpdateProgress(run, (int)((double)i / total * 100), run.L.T("download.status.favTrack", i + 1, total));
-            try { await DownloadSingleTrackAsync(run, tracks[i].Id.ToString()); }
+            var title = _templates.FormatTrackTitle(tracks[i]);
+            BeginTrack(run, i, title);
+            var outcome = SegmentState.Failed;
+            var fetched = false;
+            try
+            {
+                fetched = await DownloadSingleTrackAsync(run, tracks[i].Id.ToString());
+                outcome = SegmentState.Done;
+            }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
-            catch (Exception ex) { Log(run, run.L.T("log.favTrackFailed", tracks[i].Id, ex.Message)); }
+            catch (Exception ex)
+            {
+                Log(run, run.L.T("log.favTrackFailed", tracks[i].Id, ex.Message));
+                RecordFailure(run, new FailedTrack(tracks[i].Id, tracks[i].TrackNumber, title, ReasonOf(ex)));
+            }
+            EndTrack(run, i, outcome, fetched);
         }
     }
 
@@ -1569,13 +2282,20 @@ public class DownloadService
             try { await DownloadArtistAsync(run, artist.Id.ToString()); }
             catch (OperationCanceledException) { throw; }
             catch (SubscriptionRequiredException) { throw; }
-            catch (Exception ex) { Log(run, run.L.T("log.favArtistFailed", artist.Id, ex.Message)); }
+            catch (Exception ex)
+            {
+                Log(run, run.L.T("log.favArtistFailed", artist.Id, ex.Message));
+                RecordFailure(run, new FailedTrack(0, 0, artist.Name, ReasonOf(ex)));
+            }
         }
     }
 
     // ─── Core: download a single track to file ───
 
-    private async Task DownloadTrackToFileAsync(ItemRun run, string downloadType, QobuzAlbum album, QobuzTrack track, string downloadPath, QobuzPlaylist? playlist)
+    /// <returns>Vrai si le fichier a été reçu ; faux s'il était déjà sur le disque (mode « ignorer »).
+    /// Un échec lève <see cref="DownloadFailedException"/> avec sa raison, ou
+    /// <see cref="SubscriptionRequiredException"/>.</returns>
+    private async Task<bool> DownloadTrackToFileAsync(ItemRun run, string downloadType, QobuzAlbum album, QobuzTrack track, string downloadPath, QobuzPlaylist? playlist)
     {
         var s = run.Settings;
         var l = run.L;
@@ -1587,7 +2307,7 @@ public class DownloadService
         if (s.DuplicateFileMode == "skip" && System.IO.File.Exists(filePath))
         {
             Log(run, l.T("log.fileExists", track.TrackNumber));
-            return;
+            return false;
         }
 
         var configPath = Environment.GetEnvironmentVariable("CONFIG_PATH") ?? "/config";
@@ -1712,7 +2432,13 @@ public class DownloadService
             if (sampleOnlyQualities > 0 && sampleOnlyQualities == triedQualities)
                 throw new SubscriptionRequiredException(l["log.subscriptionRequired"]);
 
-            throw lastError ?? new IOException("Téléchargement impossible (toutes qualités échouées)");
+            // Aucune erreur, seulement des qualités refusées ou des extraits : Qobuz ne sert pas cette
+            // piste. Sinon, la dernière erreur dit pourquoi ; le réseau est le cas courant.
+            if (lastError == null)
+                throw new DownloadFailedException(FailureReason.Unavailable, "Téléchargement impossible (toutes qualités échouées)");
+            throw new DownloadFailedException(
+                lastError is HttpRequestException or IOException or TimeoutException ? FailureReason.Interrupted : FailureReason.Error,
+                lastError.Message, lastError);
         }
 
         // Qualité servie différente de la demandée : corriger l'extension pour ne pas livrer un MP3 en
@@ -1728,7 +2454,7 @@ public class DownloadService
             {
                 try { System.IO.File.Delete(tempFile); } catch { }
                 Log(run, l.T("log.fileExists", track.TrackNumber));
-                return;
+                return false;
             }
         }
 
@@ -1745,27 +2471,37 @@ public class DownloadService
             catch (Exception ex) { _logger.LogWarning("flac MD5 fix failed: {Error}", ex.Message); }
         }
 
-        var embeddedArtPath = EmbeddedArtPath(run);
-        _tagging.WriteToFile(tempFile, System.IO.File.Exists(embeddedArtPath) ? embeddedArtPath : null, album, track, s);
-
-        var dir = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-
-        if (s.DuplicateFileMode == "rename" && System.IO.File.Exists(filePath))
+        // Tags, dossier, déplacement : un échec ici n'est pas une coupure réseau, mais un fichier
+        // impossible à écrire (droits, disque plein, nom refusé).
+        try
         {
-            var name = Path.GetFileNameWithoutExtension(filePath);
-            var ext = Path.GetExtension(filePath);
-            var dirPath = Path.GetDirectoryName(filePath) ?? downloadPath;
-            int counter = 1;
-            while (System.IO.File.Exists(filePath))
-            {
-                filePath = Path.Combine(dirPath, $"{name} ({counter}){ext}");
-                counter++;
-            }
-        }
+            var embeddedArtPath = EmbeddedArtPath(run);
+            _tagging.WriteToFile(tempFile, System.IO.File.Exists(embeddedArtPath) ? embeddedArtPath : null, album, track, s);
 
-        System.IO.File.Move(tempFile, filePath, s.DuplicateFileMode == "overwrite");
+            var dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            if (s.DuplicateFileMode == "rename" && System.IO.File.Exists(filePath))
+            {
+                var name = Path.GetFileNameWithoutExtension(filePath);
+                var ext = Path.GetExtension(filePath);
+                var dirPath = Path.GetDirectoryName(filePath) ?? downloadPath;
+                int counter = 1;
+                while (System.IO.File.Exists(filePath))
+                {
+                    filePath = Path.Combine(dirPath, $"{name} ({counter}){ext}");
+                    counter++;
+                }
+            }
+
+            System.IO.File.Move(tempFile, filePath, s.DuplicateFileMode == "overwrite");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new DownloadFailedException(FailureReason.WriteFailed, ex.Message, ex);
+        }
         Log(run, l["log.done"]);
+        return true;
     }
 
     // ─── HTTP stream download helpers ───
@@ -1795,7 +2531,9 @@ public class DownloadService
         }
     }
 
-    /// <summary>Télécharge l'URL signée d'un trait ; lève à tout échec, l'appelant gère le repli.</summary>
+    /// <summary>Télécharge l'URL signée d'un trait ; lève à tout échec, l'appelant gère le repli. Le
+    /// segment de la piste repart de zéro à chaque flux, et se remplit au prorata des octets reçus ;
+    /// sans taille annoncée, il reste vide et la piste ne compte qu'à sa fin.</summary>
     private async Task DownloadStreamToFileAsync(ItemRun run, string url, string tempFile)
     {
         var ct = run.Ct;
@@ -1811,39 +2549,44 @@ public class DownloadService
         response.EnsureSuccessStatusCode();
 
         long totalBytes = response.Content.Headers.ContentLength ?? -1;
-        long bytesRead = 0;
         var buffer = new byte[81920];
-        var sw = Stopwatch.StartNew();
 
-        await using (var fs = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.Read, 81920, true))
-        await using (var contentStream = await response.Content.ReadAsStreamAsync(ct))
+        // Octets comptés par la boucle, débit échantillonné par Measure. La dernière vitesse affichée
+        // reste en place jusqu'à la première mesure de ce flux.
+        var meter = new StreamMeter(totalBytes, Environment.TickCount64);
+        lock (run.Sync) run.Stream = meter;
+        SetFraction(run, 0);
+        RaiseProgress(run.Lane, force: true);
+
+        try
         {
+            await using var fs = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.Read, 81920, true);
+            await using var contentStream = await response.Content.ReadAsStreamAsync(ct);
             int read;
             while ((read = await contentStream.ReadAsync(buffer, ct)) > 0)
             {
                 ct.ThrowIfCancellationRequested();
                 await fs.WriteAsync(buffer.AsMemory(0, read), ct);
-                bytesRead += read;
+                var received = Interlocked.Add(ref meter.Received, read);
 
-                // sw n'est jamais redémarré : il sert à calculer la vitesse *moyenne* depuis le
-                // début du fichier. Le cadencement de l'affichage, lui, est assuré par
-                // RaiseProgress(force: false) — d'où l'horodatage séparé, propre à chaque file.
-                if (totalBytes > 0 && sw.ElapsedMilliseconds > 250)
+                // Cadencement de l'affichage par RaiseProgress(force: false), propre à chaque file.
+                if (totalBytes > 0)
                 {
-                    var pct = (int)(bytesRead * 100 / totalBytes);
-                    var speed = bytesRead / (sw.Elapsed.TotalSeconds + 0.001);
-                    run.Progress.Speed = speed >= 1024 * 1024
-                        ? $"{speed / (1024 * 1024):F2} MB/s"
-                        : $"{speed / 1024:F2} KB/s";
-                    run.Progress.Status = run.L.T("download.status.downloading", pct, run.Progress.Speed);
+                    SetFraction(run, (double)received / totalBytes);
                     RaiseProgress(run.Lane, force: false);
                 }
             }
         }
-
-        if (totalBytes > 0 && bytesRead < totalBytes)
+        finally
         {
-            throw new IOException($"Téléchargement incomplet : {bytesRead}/{totalBytes} octets");
+            lock (run.Sync)
+                if (run.Stream == meter) run.Stream = null;
+        }
+
+        var total = Interlocked.Read(ref meter.Received);
+        if (totalBytes > 0 && total < totalBytes)
+        {
+            throw new IOException($"Téléchargement incomplet : {total}/{totalBytes} octets");
         }
     }
 

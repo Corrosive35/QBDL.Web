@@ -24,6 +24,11 @@ public sealed class QueueFileEntry
     public List<int>? PendingTrackIds { get; set; }
     /// <summary>Ajoutée ensuite, elle aussi : absente, elle est déduite de l'état (voir ToItem).</summary>
     public List<int>? DoneTrackIds { get; set; }
+    /// <summary>Ajouté ensuite : nombre de pistes de l'album entier ; absent tant qu'il n'est pas connu.</summary>
+    public int? AlbumTrackCount { get; set; }
+    /// <summary>Ajoutée ensuite : pistes en échec. Absente, aucune. Un élément terminé qui en garde est
+    /// « incomplet » ; une version antérieure, qui ignore ce champ, y voit un élément terminé.</summary>
+    public List<FailedTrackEntry>? FailedTracks { get; set; }
     public string Status { get; set; } = "";
     public string? Error { get; set; }
     public DateTime EnqueuedAt { get; set; }
@@ -45,6 +50,8 @@ public sealed class QueueFileEntry
         TrackTotal = item.TrackTotal,
         PendingTrackIds = item.PendingTrackIds?.ToList(),
         DoneTrackIds = item.DoneTrackIds?.ToList(),
+        AlbumTrackCount = item.AlbumTrackCount > 0 ? item.AlbumTrackCount : null,
+        FailedTracks = item.FailedTracks.Count > 0 ? item.FailedTracks.Select(FailedTrackEntry.From).ToList() : null,
         Status = item.Status.ToString(),
         Error = item.Error,
         EnqueuedAt = item.EnqueuedAt,
@@ -63,9 +70,10 @@ public sealed class QueueFileEntry
             || !Enum.IsDefined(typeof(QueueItemStatus), status))
             return null;
 
-        // Une sélection n'a de sens que pour un album, et jamais vide (Enqueue la refuse).
+        // Une sélection n'a de sens que pour un album, et jamais vide (Enqueue la refuse). Des pistes à
+        // reprendre, pour un album ou une playlist.
         var selection = Kind == "album" && TrackIds is { Count: > 0 } ? TrackIds.Distinct().ToList() : null;
-        var pending = Kind == "album" && PendingTrackIds is { Count: > 0 } ? PendingTrackIds.Distinct().ToList() : null;
+        var pending = Kind is "album" or "playlist" && PendingTrackIds is { Count: > 0 } ? PendingTrackIds.Distinct().ToList() : null;
 
         // Pistes acquises : un album ou une piste seule seulement. Absentes d'une entrée enregistrée
         // avant ce champ, elles sont déduites de l'état : un album terminé vaut sa sélection, ou
@@ -98,12 +106,41 @@ public sealed class QueueFileEntry
             TrackTotal = selection == null ? 0 : TrackTotal,
             PendingTrackIds = pending,
             DoneTrackIds = done,
+            AlbumTrackCount = Kind == "album" && AlbumTrackCount is > 0 ? AlbumTrackCount.Value : 0,
+            FailedTracks = FailedTracks?.Where(f => f != null).Select(f => f.ToFailedTrack()).ToList()
+                           ?? (IReadOnlyList<FailedTrack>)Array.Empty<FailedTrack>(),
             Status = status,
             Error = Error,
             EnqueuedAt = EnqueuedAt == default ? DateTime.UtcNow : EnqueuedAt,
             StartedAt = StartedAt,
             FinishedAt = FinishedAt
         };
+    }
+}
+
+/// <summary>Piste en échec telle qu'elle est enregistrée. La raison s'écrit en toutes lettres
+/// (« Interrupted »...) ; inconnue à la relecture, elle devient une raison générale.</summary>
+public sealed class FailedTrackEntry
+{
+    public int Id { get; set; }
+    public int Number { get; set; }
+    public string Title { get; set; } = "";
+    public string Reason { get; set; } = "";
+
+    public static FailedTrackEntry From(FailedTrack f) => new()
+    {
+        Id = f.TrackId,
+        Number = f.Number,
+        Title = f.Title,
+        Reason = f.Reason.ToString()
+    };
+
+    public FailedTrack ToFailedTrack()
+    {
+        var reason = Enum.TryParse<FailureReason>(Reason, ignoreCase: true, out var r) && Enum.IsDefined(typeof(FailureReason), r)
+            ? r
+            : FailureReason.Error;
+        return new FailedTrack(Math.Max(0, Id), Math.Max(0, Number), Title ?? "", reason);
     }
 }
 

@@ -13,15 +13,17 @@
    que lorsqu'elle change, pas à chaque progression : seuls ses éléments affichés sont rendus. *@
 @{
     var view = _view ??= Download.QueueViewFor(_me, _finishedShown);
+    var activeItems = view.Running != null ? view.Pending.Prepend(view.Running).ToList() : view.Pending;
     // Journal replié : ni copie de ses lignes ni rendu, le compteur suffit.
     var log = _logOpen ? Download.LogSnapshot(_me) : Array.Empty<string>();
     var logCount = _logOpen ? log.Count : Download.LogCount(_me);
     var progress = Download.ProgressFor(_me);
-    var running = view.Active.FirstOrDefault(i => i.Status == QueueItemStatus.Running);
-    var firstPending = view.Active.FirstOrDefault(i => i.Status == QueueItemStatus.Pending);
-    var lastPending = view.Active.LastOrDefault(i => i.Status == QueueItemStatus.Pending);
-    var pendingCount = view.Active.Count(i => i.Status == QueueItemStatus.Pending);
+    var running = view.Running;
+    var firstPending = view.Pending.FirstOrDefault();
+    var lastPending = view.Pending.LastOrDefault();
+    var pendingCount = view.Counts.Pending;
     var finishedCount = view.FinishedTotal;
+    var total = view.Counts.All + (running != null ? 1 : 0);
     var hiddenCount = view.FinishedTotal - view.Finished.Count;
 }
 
@@ -58,7 +60,8 @@
     var title = album != null ? album.Title + (album.Version != null ? $" ({album.Version})" : "") : running.Label;
     var artist = album?.Artist?.Name ?? running.SubLabel;
     var percent = Math.Clamp(progress.Percent, 0, 100);
-    var segments = progress.Steps is > 0 and <= MaxSegments ? progress.Steps : 0;
+    var states = progress.Segments?.States;
+    var segments = states is { Count: > 0 and <= MaxSegments } ? states.Count : 0;
 
     <section class="now-panel" aria-labelledby="now-title">
         <div class="sortie" aria-hidden="true">
@@ -103,7 +106,7 @@
                     <div class="seg" style="grid-template-columns:repeat(@segments, minmax(0, 1fr))">
                         @for (var i = 0; i < segments; i++)
                         {
-                            <i class="@(i < progress.Step ? "d" : i == progress.Step ? "c" : "")"></i>
+                            <i class="@(states![i] == SegmentState.Done ? "d" : states[i] == SegmentState.Running ? "c" : "")"></i>
                         }
                     </div>
                 }
@@ -122,7 +125,6 @@
                 {
                     <span class="now-item">@progress.CurrentItem</span>
                 }
-                <span class="now-speed">@progress.Status</span>
             </div>
 
             <div class="now-actions">
@@ -139,9 +141,9 @@
     <section class="dl-queue" aria-labelledby="queue-title">
         <div class="section-head">
             <h4 id="queue-title" class="section-title">@Loc["queue.title"]</h4>
-            @if (view.Total > 0)
+            @if (total > 0)
             {
-                <span class="section-count">@Loc.P("queue.count", view.Total)</span>
+                <span class="section-count">@Loc.P("queue.count", total)</span>
             }
             <span class="section-tools">
                 @if (finishedCount > 0)
@@ -155,7 +157,7 @@
             </span>
         </div>
 
-        @if (view.Total == 0)
+        @if (total == 0)
         {
             <p class="queue-empty">@Loc["queue.empty"]</p>
         }
@@ -165,7 +167,7 @@
                 @* @key est indispensable : sans lui, réordonner fait réutiliser les nœuds en place par
                    Blazor et les états disabled des flèches se désynchronisent de la ligne affichée.
                    En cours et en attente d'abord, tous ; puis les terminés, les plus récents d'abord. *@
-                @foreach (var it in view.Active.Concat(view.Finished))
+                @foreach (var it in activeItems.Concat(view.Finished))
                 {
                     <div class="qrow @RowClass(it)" @key="it.Id">
                         @if (!string.IsNullOrEmpty(it.Thumbnail))
@@ -339,7 +341,8 @@
     {
         var current = Download.ProgressFor(_me).CurrentAlbum?.Image?.Thumbnail;
         var view = _view ??= Download.QueueViewFor(_me, _finishedShown);
-        var covers = view.Active.Concat(view.Finished).Select(i => i.Thumbnail).Prepend(current);
+        var items = view.Running != null ? view.Pending.Prepend(view.Running) : view.Pending;
+        var covers = items.Concat(view.Finished).Select(i => i.Thumbnail).Prepend(current);
         Ambiance.SetCovers(this, covers);
     }
 
