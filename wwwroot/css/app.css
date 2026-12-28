@@ -2116,7 +2116,27 @@ select {
 .app-vignette i + i { bottom: 17%; background: rgba(255, 255, 255, .55); }
 
 .app-fond-nom { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.app-fond-nom .nav-icon { flex: none; width: 16px; height: 16px; }
+
+/* Coche du fond choisi : en pastille dans le coin de la vignette, libre de la mosaïque, et non devant
+   le nom. Là, elle lui prenait 22 px, et « Couleur marquée » dépassait sa vignette en Très grande
+   (6 px à 769 px de large, 14 px à 1025 px). Placée par rapport au bouton, dont la vignette occupe
+   le haut ; z-index au-dessus des lignes figurées de la vignette. */
+.app-fond { position: relative; }
+
+.app-fond-nom .nav-icon {
+    position: absolute;
+    z-index: 2;
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    padding: 5px;
+    border-radius: 50%;
+    background: var(--t2-action);
+    color: var(--t2-action-texte);
+    stroke-width: 2.6;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
+}
 
 /* Choix en segments : pilule de verre, choix courant en blanc plein. */
 .app-segments {
