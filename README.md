@@ -36,7 +36,9 @@ A self-hosted web application for downloading high-quality music from Qobuz. Bui
 - **Artwork** — Embedded cover art + saved to disk, configurable sizes
 - **Goodies** — Downloads bonus materials (booklets, etc.) when available
 - **FLAC MD5 fix** — Optional automatic MD5 checksum repair
-- **Real-time progress** — Live progress bar, download speed, and log output
+- **Real-time progress** — Progress measured on the tracks' durations and the bytes received,
+  download speed, time remaining and live log; failed tracks are listed with their reason and can
+  be retried alone
 - **Account status** — Subscription tier, expiry date and streaming rights shown in Settings (works
   with token login too); downloads stop with a clear message instead of failing track by track when
   the subscription has lapsed

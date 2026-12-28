@@ -118,6 +118,30 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   avant la fin se termine annulé. Le fichier de la file gagne deux champs facultatifs (pistes en
   échec, nombre de pistes de l'album entier) : une version antérieure le relit sans perdre
   d'élément, et y voit un élément terminé.
+- **Page Téléchargement** : l'élément en cours devient une carte avec le disque (168 px au bureau,
+  118 px sur téléphone), son titre, un segment par piste, large selon sa durée, celui de la piste en
+  cours se remplissant au fil des octets reçus (une barre unique au-delà de 40 pistes), et le
+  pourcentage avec « Passer » et la croix d'annulation, au bureau comme sur téléphone. Sous les
+  segments, la vitesse à gauche (« 12,4 Mo/s ») et le temps restant estimé à droite (« Encore
+  environ 35 s »), d'après le rythme des 30 dernières secondes ; rien ne s'affiche tant qu'ils ne
+  peuvent pas être mesurés, la carte garde sa hauteur, et aucune des deux valeurs n'est annoncée en
+  continu aux lecteurs d'écran. Une discographie, un label ou les albums favoris indiquent « Album
+  3 sur 24 · Piste 3 sur 5 · titre ». Sous 1280 px, titre et segments passent sous le disque.
+  - La file prend toute la largeur, avec le journal replié dessous, et les filtres Tout, En
+    attente, À reprendre et Terminés avec leur nombre ; l'élément en cours reste dans sa carte.
+    « Tout reprendre » relance les éléments en échec entiers et les seules pistes manquantes des
+    incomplets ; « Effacer les terminés » n'efface que ce que compte Terminés, « Vider la file »
+    reste sous En attente, et « Effacer ces éléments » arrive sous À reprendre.
+  - Un album ou une playlist dont des pistes ont échoué est « Incomplet » et déplie ses pistes à
+    récupérer, chacune avec sa raison et « Réessayer » ; « Réessayer les 2 pistes » ne relance
+    qu'elles, et « Voir les 12 pistes » ouvre l'album dans la Bibliothèque quand il y est. Une
+    discographie, un label ou des favoris indiquent leur nombre d'échecs, et « Relancer » les
+    reprend entiers. « Passer » n'apparaît plus pour une playlist, une piste seule ou les pistes
+    favorites, où il était sans effet.
+  - Sur téléphone, toucher un élément ouvre un menu en bas de l'écran avec ses seules actions
+    valables : passer en premier, monter, descendre, relancer, voir les pistes, retirer.
+  - Le champ de lien s'ouvre avec « + Lien Qobuz », « En lot » compris ; sous 420 px, le bouton ne
+    garde que son « + ».
 
 ## [1.11.0] - 2026-12-22
 

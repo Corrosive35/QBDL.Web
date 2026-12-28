@@ -42,8 +42,9 @@ Application web auto-hébergée pour télécharger de la musique en haute qualit
 - **Pochettes** — Pochette intégrée aux fichiers et enregistrée sur le disque, tailles configurables
 - **Bonus** — Télécharge les contenus bonus (livrets, etc.) quand il y en a
 - **Correction des MD5 FLAC** — Réparation automatique facultative de la somme de contrôle MD5
-- **Progression en temps réel** — Barre de progression, vitesse de téléchargement et journal en
-  direct
+- **Progression en temps réel** — Avancement mesuré sur la durée des pistes et les octets reçus,
+  vitesse, temps restant et journal en direct ; les pistes en échec sont listées avec leur raison et
+  se réessaient seules
 - **État du compte** — Formule d'abonnement, date d'expiration et droits de streaming affichés dans
   les Paramètres (y compris avec une connexion par jeton) ; quand l'abonnement a expiré, les
   téléchargements s'arrêtent sur un message clair au lieu d'échouer piste après piste

@@ -1,8 +1,10 @@
 @page "/telechargement"
 @page "/downloader"
+@using System.Globalization
 @inject DownloadService Download
 @inject AppGuardService Guard
 @inject QobuzApiService Api
+@inject LibraryService Library
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject AmbianceService Ambiance
@@ -10,60 +12,78 @@
 
 @* Instantanés : le worker mute les collections sur un autre thread, les énumérer lèverait
    « Collection was modified ». Filtrés sur l'utilisateur connecté. La file (_view) n'est relue
-   que lorsqu'elle change, pas à chaque progression : seuls ses éléments affichés sont rendus. *@
+   que lorsqu'elle change ou que le filtre change, pas à chaque progression : seuls ses éléments
+   affichés sont rendus. *@
 @{
-    var view = _view ??= Download.QueueViewFor(_me, _finishedShown);
-    var activeItems = view.Running != null ? view.Pending.Prepend(view.Running).ToList() : view.Pending;
+    var view = _view ??= Download.QueueViewFor(_me, _finishedShown, _filter);
     // Journal replié : ni copie de ses lignes ni rendu, le compteur suffit.
     var log = _logOpen ? Download.LogSnapshot(_me) : Array.Empty<string>();
     var logCount = _logOpen ? log.Count : Download.LogCount(_me);
     var progress = Download.ProgressFor(_me);
     var running = view.Running;
+    var counts = view.Counts;
     var firstPending = view.Pending.FirstOrDefault();
     var lastPending = view.Pending.LastOrDefault();
-    var pendingCount = view.Counts.Pending;
-    var finishedCount = view.FinishedTotal;
-    var total = view.Counts.All + (running != null ? 1 : 0);
     var hiddenCount = view.FinishedTotal - view.Finished.Count;
+    var menuItem = _menuFor == null ? null : FindShown(view, _menuFor);
 }
 
-<h3 style="margin-bottom:16px;">@Loc["download.title"]</h3>
-
-<p class="dl-quality">
-    @Loc["download.qualityLabel"] <strong>@QualityLabel</strong> — <a class="lnk" href="/settings/qualite">@Loc["download.qualityEdit"]</a>
-</p>
-
-<div class="url-field">
-    <input type="text" inputmode="url" enterkeyhint="go" autocomplete="off" spellcheck="false"
-           aria-label='@Loc["download.urlPlaceholder"]' placeholder='@Loc["download.urlPlaceholder"]'
-           @bind="_inputUrl" @bind:event="oninput" @onkeydown="OnKeyDown" />
-    <button type="button" class="lnk url-field-batch" aria-expanded="@(_showBatch ? "true" : "false")"
-            @onclick="() => _showBatch = !_showBatch">@Loc["download.batch"]</button>
-    <button type="button" class="btn btn-primary" @onclick="StartDownload" disabled="@string.IsNullOrWhiteSpace(_inputUrl)">@Loc["download.start"]</button>
+<div class="dl-tete">
+    <div class="dl-tete-texte">
+        <h3>@Loc["download.title"]</h3>
+        <p class="dl-quality">
+            @QualityLabel &middot; <a class="lnk" href="/settings/qualite" aria-label='@Loc["download.qualityChangeLabel"]'>@Loc["download.qualityChange"]</a>
+        </p>
+    </div>
+    <button type="button" class="btn btn-secondary dl-lien" aria-expanded='@(_addOpen ? "true" : "false")' aria-controls="dl-ajout"
+            aria-label='@Loc["download.addLink"]' @onclick="ToggleAdd">
+        <span class="dl-lien-plus" aria-hidden="true">+</span><span class="dl-lien-mot">@Loc["download.addLink"]</span>
+    </button>
 </div>
 
-@if (_showBatch)
-{
-    <div class="batch-panel">
-        <textarea @bind="_batchUrls" rows="5" aria-label='@Loc["download.batchPlaceholder"]' placeholder='@Loc["download.batchPlaceholder"]'></textarea>
-        <button type="button" class="btn btn-primary" @onclick="StartBatch">@Loc["download.batchStart"]</button>
+@* Champ de lien, ouvert par « + Lien Qobuz » ; « En lot » y reste. Toujours rendu, masqué fermé :
+   le focus peut y aller dès l'ouverture. *@
+<div id="dl-ajout" class="dl-ajout" hidden="@(!_addOpen)">
+    <div class="url-field">
+        <input type="text" inputmode="url" enterkeyhint="go" autocomplete="off" spellcheck="false" @ref="_urlRef"
+               aria-label='@Loc["download.urlPlaceholder"]' placeholder='@Loc["download.urlPlaceholder"]'
+               @bind="_inputUrl" @bind:event="oninput" @onkeydown="OnKeyDown" />
+        <button type="button" class="lnk url-field-batch" aria-expanded="@(_showBatch ? "true" : "false")"
+                @onclick="() => _showBatch = !_showBatch">@Loc["download.batch"]</button>
+        <button type="button" class="btn btn-primary" @onclick="StartDownload" disabled="@string.IsNullOrWhiteSpace(_inputUrl)">@Loc["download.start"]</button>
     </div>
-}
+
+    @if (_showBatch)
+    {
+        <div class="batch-panel">
+            <textarea @bind="_batchUrls" rows="5" aria-label='@Loc["download.batchPlaceholder"]' placeholder='@Loc["download.batchPlaceholder"]'></textarea>
+            <button type="button" class="btn btn-primary" @onclick="StartBatch">@Loc["download.batchStart"]</button>
+        </div>
+    }
+</div>
 
 @* Carte « En cours » : l'étiquette du disque est la pochette recadrée en rond. Le disque ne tourne
-   que pendant le téléchargement, et jamais si l'appareil demande moins d'animations. *@
+   que pendant le téléchargement, et jamais si l'appareil demande moins d'animations. Vitesse et
+   temps restant ne sont pas annoncés en continu : la ligne n'est pas une région « live ». *@
 @if (running != null)
 {
     var album = progress.CurrentAlbum;
     var cover = FirstNonEmpty(album?.Image?.Large, album?.Image?.Small, running.Thumbnail);
     var label = FirstNonEmpty(album?.Image?.Small, running.Thumbnail);
-    var title = album != null ? album.Title + (album.Version != null ? $" ({album.Version})" : "") : running.Label;
-    var artist = album?.Artist?.Name ?? running.SubLabel;
+    // Playlist, piste seule, pistes favorites : leur nom, pas celui de l'album de la piste en cours ;
+    // et pas de « Passer », qui saute un album et n'aurait ici aucun effet.
+    var ownTitle = running.Kind is "playlist" or "track" || (running.Kind == "user" && running.RefId.Contains("tracks"));
+    var title = album != null && !ownTitle ? AlbumTitle(album) : running.Label;
+    var artist = album != null && !ownTitle ? album.Artist?.Name ?? running.SubLabel : running.SubLabel;
     var percent = Math.Clamp(progress.Percent, 0, 100);
-    var states = progress.Segments?.States;
-    var segments = states is { Count: > 0 and <= MaxSegments } ? states.Count : 0;
+    var segments = progress.Segments;
+    var trackCount = segments?.States.Count ?? 0;
+    var status = StatusLine(progress, trackCount);
+    var step = progress.Step;
+    var fraction = progress.Fraction;
+    var canSkip = !ownTitle;
 
-    <section class="now-panel" aria-labelledby="now-title">
+    <section class="now-panel" aria-label='@Loc["shell.now"]'>
         <div class="sortie" aria-hidden="true">
             <div class="sortie-disque @(progress.IsRunning ? "tourne" : "")">
                 <div class="sortie-etiquette">
@@ -82,31 +102,35 @@
             </div>
         </div>
 
-        <div class="now-info">
-            <span class="now-cap">@Loc["shell.now"]</span>
-            <h4 id="now-title" class="now-title">@title</h4>
+        <div class="now-corps">
+            <h4 class="now-title">@title</h4>
             @if (!string.IsNullOrEmpty(artist))
             {
                 <p class="now-artist">@artist</p>
             }
-            @if (album != null)
+            @if (!string.IsNullOrEmpty(status))
             {
-                <p class="now-meta">
-                    @album.ReleaseDateOriginal / @Loc.P("search.trackCount", album.TracksCount) / <strong>@(album.MaximumBitDepth)bit/@(album.MaximumSamplingRate)kHz</strong>
-                </p>
+                <p class="now-status">@status</p>
             }
 
-            <div class="now-pct" aria-hidden="true">@percent<small>%</small></div>
-
-            @* Un segment par piste quand le service les compte (album, playlist) ; sinon une barre. *@
+            @* Un segment par piste, large selon sa durée ; celui de la piste en cours se remplit selon
+               les octets reçus. Au-delà de 40 pistes, une barre. *@
             <div class="now-progress" role="progressbar" aria-label='@Loc["download.progress"]'
                  aria-valuemin="0" aria-valuemax="100" aria-valuenow="@percent">
-                @if (segments > 0)
+                @if (segments is { } segs && trackCount is > 0 and <= MaxSegments)
                 {
-                    <div class="seg" style="grid-template-columns:repeat(@segments, minmax(0, 1fr))">
-                        @for (var i = 0; i < segments; i++)
+                    <div class="seg" style="@SegColumns(segs.Weights)">
+                        @for (var i = 0; i < trackCount; i++)
                         {
-                            <i class="@(states![i] == SegmentState.Done ? "d" : states[i] == SegmentState.Running ? "c" : "")"></i>
+                            var state = segs.States[i];
+                            if (state == SegmentState.Running)
+                            {
+                                <i class="c" style="--part:@(Pct(i == step ? fraction : 0))"></i>
+                            }
+                            else
+                            {
+                                <i class="@SegClass(state)"></i>
+                            }
                         }
                     </div>
                 }
@@ -116,180 +140,319 @@
                 }
             </div>
 
-            <div class="now-status">
-                @if (segments > 0)
-                {
-                    <strong>@Loc.T("download.trackOf", Math.Min(progress.Step + 1, segments), segments)</strong>
-                }
-                @if (!string.IsNullOrEmpty(progress.CurrentItem))
-                {
-                    <span class="now-item">@progress.CurrentItem</span>
-                }
-            </div>
+            @* Hauteur réservée : la carte ne bouge pas quand la vitesse ou le temps apparaissent. *@
+            <p class="now-mesures">
+                <span>@SpeedText(progress.BytesPerSecond)</span>
+                <span>@LeftText(progress.SecondsLeft)</span>
+            </p>
+        </div>
 
+        <div class="now-fin">
+            <strong class="now-pct" aria-hidden="true">@percent<small>%</small></strong>
             <div class="now-actions">
-                <button type="button" class="btn btn-outline" @onclick="() => Download.CancelCurrent(_me)" title='@Loc["queue.cancelCurrentHint"]'>
-                    <NavIcon Name="close" /><span>@Loc["download.cancel"]</span>
-                </button>
-                <button type="button" class="btn btn-secondary" @onclick="() => Download.SkipCurrent(_me)" title='@Loc["queue.skipHint"]'>@Loc["download.skip"]</button>
+                @if (canSkip)
+                {
+                    <button type="button" class="btn btn-secondary" @onclick="() => Download.SkipCurrent(_me)" title='@Loc["queue.skipHint"]'>@Loc["download.skip"]</button>
+                }
+                <button type="button" class="ic" @onclick="() => Download.CancelCurrent(_me)"
+                        aria-label='@Loc["download.cancel"]' title='@Loc["queue.cancelCurrentHint"]'><NavIcon Name="close" /></button>
             </div>
         </div>
     </section>
 }
 
-<div class="dl-columns">
-    <section class="dl-queue" aria-labelledby="queue-title">
-        <div class="section-head">
-            <h4 id="queue-title" class="section-title">@Loc["queue.title"]</h4>
-            @if (total > 0)
+@* File : filtres et leurs nombres, calculés par le service sur toute la file ; l'élément en cours
+   n'y entre pas, il a sa carte. *@
+<section class="dl-file" aria-label='@Loc["queue.title"]'>
+    <div class="dl-file-barre">
+        <div class="biblio-capsules" role="group" aria-label='@Loc["queue.filters"]'>
+            @foreach (var (filter, key, count) in Filters(counts))
             {
-                <span class="section-count">@Loc.P("queue.count", total)</span>
+                var on = filter == _filter;
+                <button type="button" class="biblio-capsule @(on ? "on" : null)" aria-pressed='@(on ? "true" : "false")'
+                        @onclick="() => SetFilter(filter)">
+                    <span>@Loc[key]</span><span class="biblio-nombre">@count</span>
+                </button>
             }
-            <span class="section-tools">
-                @if (finishedCount > 0)
-                {
-                    <button type="button" class="lnk" @onclick="() => Download.ClearFinished(_me)">@Loc["queue.clearFinished"]</button>
-                }
-                @if (pendingCount > 0)
-                {
-                    <button type="button" class="lnk" @onclick="() => Download.ClearPending(_me)">@Loc["queue.clearPending"]</button>
-                }
-            </span>
         </div>
+        <div class="dl-file-outils">
+            @if ((_filter is QueueFilter.All or QueueFilter.ToRetry) && counts.ToRetry > 0)
+            {
+                <button type="button" class="btn btn-secondary dl-outil" @onclick="() => Download.RetryAll(_me)">
+                    <NavIcon Name="retry" /><span>@Loc["queue.retryAll"]</span>
+                </button>
+            }
+            @if (_filter == QueueFilter.ToRetry && counts.ToRetry > 0)
+            {
+                <button type="button" class="lnk" @onclick="() => Download.ClearToRetry(_me)">@Loc["queue.clearToRetry"]</button>
+            }
+            @if ((_filter is QueueFilter.All or QueueFilter.Finished) && counts.Finished > 0)
+            {
+                <button type="button" class="lnk" @onclick="() => Download.ClearFinished(_me)">@Loc["queue.clearFinished"]</button>
+            }
+            @if (_filter == QueueFilter.Pending && counts.Pending > 0)
+            {
+                <button type="button" class="lnk" @onclick="() => Download.ClearPending(_me)">@Loc["queue.clearPending"]</button>
+            }
+        </div>
+    </div>
 
-        @if (total == 0)
-        {
-            <p class="queue-empty">@Loc["queue.empty"]</p>
-        }
-        else
-        {
-            <div class="queue-list">
-                @* @key est indispensable : sans lui, réordonner fait réutiliser les nœuds en place par
-                   Blazor et les états disabled des flèches se désynchronisent de la ligne affichée.
-                   En cours et en attente d'abord, tous ; puis les terminés, les plus récents d'abord. *@
-                @foreach (var it in activeItems.Concat(view.Finished))
-                {
-                    <div class="qrow @RowClass(it)" @key="it.Id">
-                        @if (!string.IsNullOrEmpty(it.Thumbnail))
+    @if (view.Shown == 0)
+    {
+        <p class="queue-empty">@EmptyText(running != null)</p>
+    }
+    else
+    {
+        <div class="queue-list">
+            @* @key est indispensable : sans lui, réordonner fait réutiliser les nœuds en place par
+               Blazor et les états disabled des flèches se désynchronisent de la ligne affichée.
+               En attente d'abord, tous, dans l'ordre de la file ; puis les éléments finis du
+               filtre, les plus récents d'abord. *@
+            @foreach (var it in view.Pending.Concat(view.Finished))
+            {
+                var state = StateOf(it);
+                var detailed = it.IsIncomplete && it.Kind is "album" or "playlist";
+                var open = detailed && _expanded.Contains(it.Id);
+                var item = it;
+
+                <div class="qrow @RowClass(it)" @key="it.Id">
+                    @* Téléphone : toucher la ligne ouvre son menu. Masqué au-delà, où les actions sont
+                       sur la ligne. *@
+                    <button type="button" id="@RowId(it.Id)" class="qrow-ouvrir" aria-haspopup="dialog"
+                            aria-label='@Loc.T("search.itemAction", Loc["queue.action.more"], it.Label)'
+                            @onclick="() => OpenMenu(item.Id)"></button>
+
+                    @if (!string.IsNullOrEmpty(it.Thumbnail))
+                    {
+                        <img class="qrow-thumb" src="@it.Thumbnail" alt="" width="60" height="60" loading="lazy" decoding="async" />
+                    }
+                    else
+                    {
+                        <span class="qrow-thumb qrow-thumb-empty" aria-hidden="true">@(Loc[$"queue.kind.{it.Kind}"])</span>
+                    }
+
+                    <div class="qrow-text">
+                        <div class="rt" title="@it.Label">@it.Label</div>
+                        @if (it.Status == QueueItemStatus.Failed && !string.IsNullOrEmpty(it.Error))
                         {
-                            <img class="qrow-thumb" src="@it.Thumbnail" alt="" width="52" height="52" loading="lazy" decoding="async" />
+                            <div class="rm qrow-err">@it.Error</div>
+                        }
+                        else if (!string.IsNullOrEmpty(it.SubLabel))
+                        {
+                            <div class="rm">@it.SubLabel</div>
+                        }
+                    </div>
+
+                    @* Pistes et état : deux colonnes au bureau, une ligne sous le titre ailleurs. Le
+                       nombre d'échecs d'une discographie, d'un label ou des favoris reste visible
+                       sur téléphone : ils n'ont pas de liste de pistes. *@
+                    <div class="qrow-infos">
+                        <span class="qrow-pistes @(it.IsIncomplete && !detailed ? "echecs" : null)">@TracksText(it)</span>
+                        <span class="qrow-etat"><span class="bdg @state.Class"><i></i>@Loc[$"queue.status.{state.Key}"]</span></span>
+                    </div>
+
+                    <div class="qrow-actions">
+                        @if (it.Status == QueueItemStatus.Pending)
+                        {
+                            <button type="button" class="ic qrow-bureau" @onclick="() => Download.MoveUp(_me, item.Id)" disabled="@(it == firstPending)"
+                                    aria-label='@Loc.T("search.itemAction", Loc["queue.action.up"], it.Label)' title='@Loc["queue.action.up"]'><NavIcon Name="up" /></button>
+                            <button type="button" class="ic qrow-bureau" @onclick="() => Download.MoveDown(_me, item.Id)" disabled="@(it == lastPending)"
+                                    aria-label='@Loc.T("search.itemAction", Loc["queue.action.down"], it.Label)' title='@Loc["queue.action.down"]'><NavIcon Name="down" /></button>
+                        }
+                        else if (detailed)
+                        {
+                            <button type="button" class="ic qrow-deplier" @onclick="() => ToggleExpanded(item.Id)"
+                                    aria-expanded='@(open ? "true" : "false")' aria-controls="@DetailId(it.Id)"
+                                    aria-label='@Loc.T("search.itemAction", Loc["queue.action.failedTracks"], it.Label)'
+                                    title='@Loc["queue.action.failedTracks"]'><NavIcon Name="down" /></button>
+                        }
+                        else if (it.NeedsRetry)
+                        {
+                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Download.Retry(_me, item.Id)"
+                                    aria-label='@Loc.T("search.itemAction", Loc["queue.action.retry"], it.Label)'>@Loc["queue.action.retry"]</button>
                         }
                         else
                         {
-                            <span class="qrow-thumb qrow-thumb-empty" aria-hidden="true">@(Loc[$"queue.kind.{it.Kind}"])</span>
+                            <button type="button" class="ic" @onclick="() => Download.Retry(_me, item.Id)"
+                                    aria-label='@Loc.T("search.itemAction", Loc["queue.action.retry"], it.Label)' title='@Loc["queue.action.retry"]'><NavIcon Name="retry" /></button>
                         }
+                        <button type="button" class="ic" @onclick="() => Download.Remove(_me, item.Id)"
+                                aria-label='@Loc.T("search.itemAction", Loc["queue.action.remove"], it.Label)' title='@Loc["queue.action.remove"]'><NavIcon Name="close" /></button>
+                    </div>
+                </div>
 
-                        <div class="qrow-text">
-                            <div class="rt" title="@it.Label">@it.Label</div>
-                            <div class="rm">
-                                @Loc[$"queue.kind.{it.Kind}"]
-                                @if (!string.IsNullOrEmpty(it.SubLabel))
-                                {
-                                    <text>&middot; @it.SubLabel</text>
-                                }
+                @* Album ou playlist incomplets : leurs pistes en échec, chacune avec sa raison. Seules
+                   celles qu'on réessaie repartent ; les autres restent listées. *@
+                @if (open)
+                {
+                    var failed = it.FailedTracks.Where(t => t.TrackId > 0).ToList();
+                    var href = LibraryHref(it);
+                    <div class="dl-manque" id="@DetailId(it.Id)" @key='it.Id + ":manque"'>
+                        <h5 class="dl-manque-titre">@Loc.P("queue.failed.title", failed.Count)</h5>
+                        @foreach (var f in failed)
+                        {
+                            var track = f;
+                            <div class="dl-manque-piste">
+                                <span class="dl-manque-num">@(f.Number > 0 ? f.Number.ToString("00", CultureInfo.InvariantCulture) : "")</span>
+                                <span class="dl-manque-texte">@f.Title<small>@Loc[DownloadService.ReasonKey(f.Reason)]</small></span>
+                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Download.RetryTracks(_me, item.Id, new[] { track.TrackId })"
+                                        aria-label='@Loc.T("search.itemAction", Loc["queue.action.retryTrack"], f.Title)'>@Loc["queue.action.retryTrack"]</button>
                             </div>
-                            @* Album dont seules certaines pistes ont été demandées depuis la Recherche,
-                               toutes demandes cumulées. *@
-                            @if (it.TrackIds is { } picked && it.TrackTotal > 0)
+                        }
+                        <div class="dl-manque-actions">
+                            <button type="button" class="btn btn-primary" @onclick="() => Download.RetryTracks(_me, item.Id)">
+                                <NavIcon Name="retry" /><span>@Loc.P("queue.action.retryTracks", failed.Count)</span>
+                            </button>
+                            @if (href != null)
                             {
-                                <div class="rm">@Loc.P("queue.tracksOf", picked.Count, it.TrackTotal)</div>
-                            }
-                            @* La forme et la couleur du badge portent l'état : plein orange (en cours),
-                               pointillé bleu clair (en attente), verre vert (terminé), contour rouge
-                               (échec), gris barré (annulé). La forme suffit sans les couleurs. *@
-                            <span class="bdg @BadgeClass(it.Status)"><i></i>@(Loc[$"queue.status.{StatusKey(it.Status)}"])</span>
-                            @if (it.Status == QueueItemStatus.Failed && !string.IsNullOrEmpty(it.Error))
-                            {
-                                <div class="qrow-err">@it.Error</div>
-                            }
-                        </div>
-
-                        @* Trois boutons au plus par ligne, pour tenir à 375px : Annuler et Passer
-                           vivent dans la carte « En cours », affichée tant qu'un élément tourne. *@
-                        <div class="qrow-actions">
-                            @if (it.Status == QueueItemStatus.Pending)
-                            {
-                                <button type="button" class="ic" @onclick="() => Download.MoveUp(_me, it.Id)" disabled="@(it == firstPending)"
-                                        aria-label='@Loc.T("search.itemAction", Loc["queue.action.up"], it.Label)' title='@Loc["queue.action.up"]'><NavIcon Name="up" /></button>
-                                <button type="button" class="ic" @onclick="() => Download.MoveDown(_me, it.Id)" disabled="@(it == lastPending)"
-                                        aria-label='@Loc.T("search.itemAction", Loc["queue.action.down"], it.Label)' title='@Loc["queue.action.down"]'><NavIcon Name="down" /></button>
-                                <button type="button" class="ic" @onclick="() => Download.Remove(_me, it.Id)"
-                                        aria-label='@Loc.T("search.itemAction", Loc["queue.action.remove"], it.Label)' title='@Loc["queue.action.remove"]'><NavIcon Name="close" /></button>
-                            }
-                            else if (it.Status != QueueItemStatus.Running)
-                            {
-                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Download.Retry(_me, it.Id)"
-                                        aria-label='@Loc.T("search.itemAction", Loc["queue.action.retry"], it.Label)'>@Loc["queue.action.retry"]</button>
-                                <button type="button" class="ic" @onclick="() => Download.Remove(_me, it.Id)"
-                                        aria-label='@Loc.T("search.itemAction", Loc["queue.action.remove"], it.Label)' title='@Loc["queue.action.remove"]'><NavIcon Name="close" /></button>
+                                <a class="lnk dl-manque-voir" href="@href">@ShowTracksText(it)</a>
                             }
                         </div>
                     </div>
                 }
+            }
+        </div>
+        @if (hiddenCount > 0)
+        {
+            <button type="button" class="lnk queue-more" @onclick="ShowMoreFinished">@Loc.P("queue.showMore", hiddenCount)</button>
+        }
+    }
+</section>
+
+@* Journal repliable, replié à chaque ouverture de la page. Tout l'en-tête (chevron, titre,
+   compteur) est le bouton ; « Effacer le journal » reste à côté, replié ou non. Replié, ses
+   lignes ne sont ni copiées ni rendues, et il ne défile pas. *@
+<section class="dl-log" aria-labelledby="log-title">
+    <div class="section-head">
+        <h4 class="section-title">
+            <button type="button" class="log-toggle" aria-expanded="@(_logOpen ? "true" : "false")"
+                    aria-controls="log-panel" @onclick="ToggleLog">
+                <NavIcon Name="chevron" />
+                <span id="log-title">@Loc["download.log"]</span>
+                @if (logCount > 0)
+                {
+                    <span class="section-count">@Loc.P("download.logLines", logCount)</span>
+                }
+            </button>
+        </h4>
+        @if (logCount > 0)
+        {
+            <span class="section-tools">
+                <button type="button" class="lnk" @onclick="() => Download.ClearLog(_me)">@Loc["queue.clearLog"]</button>
+            </span>
+        }
+    </div>
+    <div id="log-panel" hidden="@(!_logOpen)">
+        @if (_logOpen)
+        {
+            <div class="log-output" @ref="_logRef" role="log" aria-live="off">
+                @foreach (var line in log)
+                {
+                    <div>@line</div>
+                }
+                @if (log.Count == 0)
+                {
+                    <div class="log-empty">@Loc["download.logEmpty"]</div>
+                }
             </div>
-            @if (hiddenCount > 0)
+        }
+    </div>
+</section>
+
+@* Menu d'un élément, sur téléphone : ses seules actions valables. Échap, le voile ou une action le
+   ferment ; le focus revient alors à la ligne. *@
+@if (menuItem != null)
+{
+    var mState = StateOf(menuItem);
+    var mDetailed = menuItem.IsIncomplete && menuItem.Kind is "album" or "playlist";
+    var mHref = LibraryHref(menuItem);
+    var mId = menuItem.Id;
+    <div class="dl-menu-voile" @onclick="CloseMenu"></div>
+    <div class="dl-menu" role="dialog" aria-modal="true" aria-labelledby="dl-menu-titre" tabindex="-1"
+         @ref="_menuRef" @onkeydown="OnMenuKey">
+        <div class="dl-menu-tete">
+            @if (!string.IsNullOrEmpty(menuItem.Thumbnail))
             {
-                <button type="button" class="lnk queue-more" @onclick="ShowMoreFinished">@Loc.P("queue.showMore", hiddenCount)</button>
+                <img class="qrow-thumb" src="@menuItem.Thumbnail" alt="" width="52" height="52" decoding="async" />
+            }
+            else
+            {
+                <span class="qrow-thumb qrow-thumb-empty" aria-hidden="true">@(Loc[$"queue.kind.{menuItem.Kind}"])</span>
+            }
+            <div class="dl-menu-texte">
+                <h5 id="dl-menu-titre">@menuItem.Label</h5>
+                <p>@Loc[$"queue.status.{mState.Key}"] &middot; @TracksText(menuItem)</p>
+            </div>
+        </div>
+        @if (menuItem.Status == QueueItemStatus.Pending)
+        {
+            @if (menuItem != firstPending)
+            {
+                <button type="button" class="dl-menu-action" @onclick="() => MenuAction(() => Download.MoveToFront(_me, mId))">
+                    <NavIcon Name="top" /><span>@Loc["queue.action.first"]</span>
+                </button>
+                <button type="button" class="dl-menu-action" @onclick="() => MenuAction(() => Download.MoveUp(_me, mId))">
+                    <NavIcon Name="up" /><span>@Loc["queue.action.up"]</span>
+                </button>
+            }
+            @if (menuItem != lastPending)
+            {
+                <button type="button" class="dl-menu-action" @onclick="() => MenuAction(() => Download.MoveDown(_me, mId))">
+                    <NavIcon Name="down" /><span>@Loc["queue.action.down"]</span>
+                </button>
             }
         }
-    </section>
-
-    @* Journal repliable, replié à chaque ouverture de la page. Tout l'en-tête (chevron, titre,
-       compteur) est le bouton ; « Effacer le journal » reste à côté, replié ou non. Replié, ses
-       lignes ne sont ni copiées ni rendues, et il ne défile pas. *@
-    <section class="dl-log" aria-labelledby="log-title">
-        <div class="section-head">
-            <h4 class="section-title">
-                <button type="button" class="log-toggle" aria-expanded="@(_logOpen ? "true" : "false")"
-                        aria-controls="log-panel" @onclick="ToggleLog">
-                    <NavIcon Name="chevron" />
-                    <span id="log-title">@Loc["download.log"]</span>
-                    @if (logCount > 0)
-                    {
-                        <span class="section-count">@Loc.P("download.logLines", logCount)</span>
-                    }
-                </button>
-            </h4>
-            @if (logCount > 0)
-            {
-                <span class="section-tools">
-                    <button type="button" class="lnk" @onclick="() => Download.ClearLog(_me)">@Loc["queue.clearLog"]</button>
-                </span>
-            }
-        </div>
-        <div id="log-panel" hidden="@(!_logOpen)">
-            @if (_logOpen)
-            {
-                <div class="log-output" @ref="_logRef" role="log" aria-live="off">
-                    @foreach (var line in log)
-                    {
-                        <div>@line</div>
-                    }
-                    @if (log.Count == 0)
-                    {
-                        <div class="log-empty">@Loc["download.logEmpty"]</div>
-                    }
-                </div>
-            }
-        </div>
-    </section>
-</div>
+        else if (mDetailed)
+        {
+            <button type="button" class="dl-menu-action" @onclick="() => MenuAction(() => Download.RetryTracks(_me, mId))">
+                <NavIcon Name="retry" /><span>@Loc.P("queue.action.retryTracks", RetryableCount(menuItem))</span>
+            </button>
+        }
+        else
+        {
+            <button type="button" class="dl-menu-action" @onclick="() => MenuAction(() => Download.Retry(_me, mId))">
+                <NavIcon Name="retry" /><span>@Loc["queue.action.retry"]</span>
+            </button>
+        }
+        @if (mHref != null)
+        {
+            <a class="dl-menu-action" href="@mHref"><NavIcon Name="list" /><span>@Loc["queue.action.showTracks"]</span></a>
+        }
+        <button type="button" class="dl-menu-action ko" @onclick="() => MenuAction(() => Download.Remove(_me, mId))">
+            <NavIcon Name="close" /><span>@Loc["queue.action.remove"]</span>
+        </button>
+    </div>
+}
 
 @code {
     private string _inputUrl = "";
     private string _batchUrls = "";
     private bool _showBatch;
+    private bool _addOpen;
+    private bool _focusUrl;
+    private ElementReference _urlRef;
     private ElementReference _logRef;
     private int _lastLogCount = -1;
     private bool _logOpen;
 
-    // Terminés affichés : les 100 plus récents, puis 100 de plus à chaque « Afficher plus ». Tous
-    // restent gardés (DownloadService.QueueMaxFinished) et comptent pour la Recherche.
+    private QueueFilter _filter = QueueFilter.All;
+
+    // Albums et playlists incomplets dépliés, le temps de la visite.
+    private readonly HashSet<string> _expanded = new();
+
+    // Menu du bas : élément ouvert, focus à y porter, puis à rendre à sa ligne.
+    private string? _menuFor;
+    private ElementReference _menuRef;
+    private bool _focusMenu;
+    private string? _focusAfterMenu;
+
+    // Éléments finis affichés : les 100 plus récents, puis 100 de plus à chaque « Afficher plus ».
+    // Tous restent gardés (DownloadService.QueueMaxFinished) et comptent pour la Recherche.
     private const int FinishedPageSize = 100;
     private int _finishedShown = FinishedPageSize;
 
-    // Vue de la file, relue seulement quand la file change (OnQueueChanged) ou que l'on en affiche
-    // plus : les rendus dus à la progression en direct la réutilisent telle quelle.
+    // Vue de la file, relue seulement quand la file change (OnQueueChanged), que le filtre change ou
+    // que l'on en affiche plus : les rendus dus à la progression en direct la réutilisent telle quelle.
     private QueueView? _view;
 
     // Capturé une fois : les événements de la file arrivent depuis les workers, hors du circuit, et
@@ -312,6 +475,9 @@
         InvokeAsync(() =>
         {
             _view = null;
+            // Élément du menu parti (lancé, retiré ailleurs) : le menu se ferme.
+            if (_menuFor != null && FindShown(_view = Download.QueueViewFor(_me, _finishedShown, _filter), _menuFor) == null)
+                _menuFor = null;
             UpdateAmbiance();
             StateHasChanged();
         });
@@ -322,6 +488,32 @@
         _finishedShown += FinishedPageSize;
         _view = null;
     }
+
+    private void SetFilter(QueueFilter filter)
+    {
+        if (filter == _filter) return;
+        _filter = filter;
+        _finishedShown = FinishedPageSize;
+        _view = null;
+        UpdateAmbiance();
+    }
+
+    private static IEnumerable<(QueueFilter Filter, string Key, int Count)> Filters(QueueCounts c)
+    {
+        yield return (QueueFilter.All, "queue.filter.all", c.All);
+        yield return (QueueFilter.Pending, "queue.filter.pending", c.Pending);
+        yield return (QueueFilter.ToRetry, "queue.filter.toRetry", c.ToRetry);
+        yield return (QueueFilter.Finished, "queue.filter.finished", c.Finished);
+    }
+
+    // Seul l'élément en cours : sa carte est là, la file n'est pas « vide ».
+    private string EmptyText(bool busy) => _filter switch
+    {
+        QueueFilter.Pending => busy ? Loc["queue.nothingElse"] : Loc["queue.empty.pending"],
+        QueueFilter.ToRetry => Loc["queue.empty.toRetry"],
+        QueueFilter.Finished => Loc["queue.empty.finished"],
+        _ => busy ? Loc["queue.nothingElse"] : Loc["queue.empty"]
+    };
 
     // Les autres utilisateurs téléchargent en même temps : ne se redessiner que pour sa propre file.
     // null = changement qui concerne tout le monde. Le mur est recalculé dans le contexte du
@@ -336,11 +528,11 @@
         });
     }
 
-    // Mur du fond : l'album en cours puis les pochettes de la file.
+    // Mur du fond : l'album en cours puis les pochettes de la file affichée.
     private void UpdateAmbiance()
     {
         var current = Download.ProgressFor(_me).CurrentAlbum?.Image?.Thumbnail;
-        var view = _view ??= Download.QueueViewFor(_me, _finishedShown);
+        var view = _view ??= Download.QueueViewFor(_me, _finishedShown, _filter);
         var items = view.Running != null ? view.Pending.Prepend(view.Running) : view.Pending;
         var covers = items.Concat(view.Finished).Select(i => i.Thumbnail).Prepend(current);
         Ambiance.SetCovers(this, covers);
@@ -351,6 +543,141 @@
 
     private static string? FirstNonEmpty(params string?[] values) =>
         values.FirstOrDefault(v => !string.IsNullOrEmpty(v));
+
+    private static string AlbumTitle(QobuzAlbum a) => a.Title + (a.Version != null ? $" ({a.Version})" : "");
+
+    // « Album 3 sur 24 · Piste 3 sur 5 · titre ». Le titre seul n'est repris qu'avec un rang : au
+    // départ d'un élément, c'est encore son nom, déjà affiché au-dessus.
+    private string StatusLine(DownloadProgress p, int trackCount)
+    {
+        var parts = new List<string>(3);
+        if (p.Parts > 0) parts.Add(Loc.T("download.partOf", p.Part, p.Parts));
+        if (trackCount > 1) parts.Add(Loc.T("download.trackOf", Math.Min(p.Step + 1, trackCount), trackCount));
+        if ((trackCount > 0 || p.Parts > 0) && !string.IsNullOrEmpty(p.CurrentItem)) parts.Add(p.CurrentItem);
+        return string.Join(" · ", parts);
+    }
+
+    // Colonnes des segments, proportionnelles aux durées. Nombres invariants : « 12,5fr » ne serait
+    // pas du CSS.
+    private static string SegColumns(IReadOnlyList<double> weights) =>
+        "grid-template-columns:" + string.Join(" ", weights.Select(w =>
+            "minmax(3px, " + Math.Max(w, 0.001).ToString("0.###", CultureInfo.InvariantCulture) + "fr)"));
+
+    private static string Pct(double fraction) =>
+        (Math.Clamp(fraction, 0, 1) * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
+    private static string SegClass(SegmentState s) => s switch
+    {
+        SegmentState.Done => "d",
+        SegmentState.Failed => "f",
+        _ => ""
+    };
+
+    // Unités décimales (1 Mo = 1 000 000 octets), nombres selon la langue. Rien tant que la vitesse
+    // n'est pas mesurée.
+    private string SpeedText(double bytesPerSecond)
+    {
+        if (bytesPerSecond < 0) return "";
+        return bytesPerSecond >= 999_500
+            ? Loc.T("download.speed.mb", bytesPerSecond / 1_000_000)
+            : Loc.T("download.speed.kb", bytesPerSecond / 1_000);
+    }
+
+    // Moins de 10 s : « quelques secondes » ; moins d'une minute : par 5 s ; moins de 10 min : à la
+    // minute ; au-delà, par 5 min, en heures et minutes à partir d'une heure.
+    private string LeftText(double seconds)
+    {
+        if (seconds < 0) return "";
+        if (seconds < 10) return Loc["download.left.few"];
+        if (seconds < 57.5) return Loc.T("download.left.seconds", Math.Max(10, (int)Math.Round(seconds / 5) * 5));
+        if (seconds < 570) return Loc.T("download.left.minutes", Math.Max(1, (int)Math.Round(seconds / 60)));
+        var minutes = Math.Max(10, (int)Math.Round(seconds / 300) * 5);
+        if (minutes < 60) return Loc.T("download.left.minutes", minutes);
+        return minutes % 60 == 0
+            ? Loc.T("download.left.hours", minutes / 60)
+            : Loc.T("download.left.hoursMinutes", minutes / 60, minutes % 60);
+    }
+
+    // Album : « 12 pistes », « 3 pistes sur 18 » pour une sélection, « 10 pistes sur 12 » quand
+    // deux ont échoué ; « Album » tant que son nombre de pistes n'est pas connu. Discographie,
+    // label, favoris, playlist incomplets : leur nombre d'échecs. Sinon, le genre de l'élément.
+    private string TracksText(QueueItem it)
+    {
+        var failures = it.FailedTracks.Count;
+        if (it.Kind == "album")
+        {
+            var total = it.AlbumTrackCount > 0 ? it.AlbumTrackCount : it.TrackTotal;
+            var picked = it.TrackIds?.Count ?? 0;
+            var wanted = picked > 0 ? picked : total;
+            if (it.IsIncomplete)
+                return wanted > 0 ? Loc.P("queue.tracksOf", Math.Max(0, wanted - failures), wanted) : Loc.P("queue.failures", failures);
+            if (picked > 0 && total > 0) return Loc.P("queue.tracksOf", picked, total);
+            return wanted > 0 ? Loc.P("search.trackCount", wanted) : Loc["queue.kind.album"];
+        }
+        return it.IsIncomplete ? Loc.P("queue.failures", failures) : Loc[$"queue.kind.{it.Kind}"];
+    }
+
+    private string ShowTracksText(QueueItem it) =>
+        it.Kind == "album" && it.AlbumTrackCount > 0
+            ? Loc.P("queue.action.showTracksN", it.AlbumTrackCount)
+            : Loc["queue.action.showTracks"];
+
+    // « Voir les pistes » : seulement si l'album ou la playlist est dans la bibliothèque, dont le
+    // panneau les montre ; le fermer mène à la Bibliothèque.
+    private string? LibraryHref(QueueItem it) => it.Kind switch
+    {
+        "album" when Library.Find(_me, LibraryEntry.AlbumKind, it.RefId) != null => "/bibliotheque/" + Uri.EscapeDataString(it.RefId),
+        "playlist" when Library.Find(_me, LibraryEntry.PlaylistKind, it.RefId) != null => "/bibliotheque/playlist/" + Uri.EscapeDataString(it.RefId),
+        _ => null
+    };
+
+    // Pistes à réessayer une à une : un album entier en échec (piste 0) ne l'est pas.
+    private static int RetryableCount(QueueItem it) => it.FailedTracks.Count(f => f.TrackId > 0);
+
+    private static QueueItem? FindShown(QueueView view, string id) =>
+        view.Pending.FirstOrDefault(i => i.Id == id) ?? view.Finished.FirstOrDefault(i => i.Id == id);
+
+    private static string RowId(string id) => "dlq-" + id;
+    private static string DetailId(string id) => "dlm-" + id;
+
+    private void ToggleExpanded(string id)
+    {
+        if (!_expanded.Remove(id)) _expanded.Add(id);
+    }
+
+    private void OpenMenu(string id)
+    {
+        _menuFor = id;
+        _focusMenu = true;
+    }
+
+    private void CloseMenu()
+    {
+        if (_menuFor == null) return;
+        _focusAfterMenu = RowId(_menuFor);
+        _menuFor = null;
+    }
+
+    private void MenuAction(Action action)
+    {
+        action();
+        CloseMenu();
+    }
+
+    private void OnMenuKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") CloseMenu();
+    }
+
+    private void ToggleAdd()
+    {
+        _addOpen = !_addOpen;
+        if (_addOpen) _focusUrl = true;
+    }
+
+    // État affiché : « Incomplet » se déduit d'un élément terminé qui garde des pistes en échec.
+    private static (string Class, string Key) StateOf(QueueItem it) =>
+        it.IsIncomplete ? ("inc", "incomplete") : (BadgeClass(it.Status), StatusKey(it.Status));
 
     private static string BadgeClass(QueueItemStatus s) => s switch
     {
@@ -370,14 +697,34 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Replié : aucun appel d'interop, l'élément du journal n'existe pas.
-        if (!_logOpen) return;
-        var count = Download.LogCount(_me);
-        if (count == _lastLogCount) return;
-        _lastLogCount = count;
-        try { await JS.InvokeVoidAsync("scrollToBottom", _logRef); }
+        try
+        {
+            if (_focusUrl)
+            {
+                _focusUrl = false;
+                await _urlRef.FocusAsync();
+            }
+            if (_focusMenu)
+            {
+                _focusMenu = false;
+                if (_menuFor != null) await _menuRef.FocusAsync();
+            }
+            if (_focusAfterMenu is { } rowId)
+            {
+                _focusAfterMenu = null;
+                await JS.InvokeVoidAsync("qbdlxFocusId", rowId);
+            }
+
+            // Replié : aucun appel d'interop, l'élément du journal n'existe pas.
+            if (!_logOpen) return;
+            var count = Download.LogCount(_me);
+            if (count == _lastLogCount) return;
+            _lastLogCount = count;
+            await JS.InvokeVoidAsync("scrollToBottom", _logRef);
+        }
         catch (JSDisconnectedException) { /* circuit fermé pendant le rendu */ }
         catch (TaskCanceledException) { /* idem, côté interop */ }
+        catch (JSException) { /* élément retiré entre le rendu et l'appel */ }
     }
 
     // Fire-and-forget : Enqueue rend la main tout de suite, le worker de fond draine. C'est ce qui
@@ -385,8 +732,8 @@
     private void StartDownload()
     {
         if (string.IsNullOrWhiteSpace(_inputUrl)) return;
-        // On ne vide le champ qu'en cas de succès : sur une URL invalide, l'utilisateur doit
-        // pouvoir la corriger plutôt que la retaper.
+        // Le champ n'est vidé qu'en cas de succès : une URL invalide se corrige plutôt que de se
+        // retaper. Il reste ouvert pour le lien suivant.
         if (Download.Enqueue(_me, _inputUrl.Trim()) != EnqueueResult.InvalidUrl)
             _inputUrl = "";
     }
@@ -424,9 +771,9 @@
         _ => "cancelled"
     };
 
-    private static string RowClass(QueueItem it) => it.Status switch
+    // Terminées ou annulées en retrait ; un élément incomplet, à reprendre, ne l'est pas.
+    private static string RowClass(QueueItem it) => it.IsIncomplete ? "incomplete" : it.Status switch
     {
-        QueueItemStatus.Running => "running",
         QueueItemStatus.Completed => "done",
         QueueItemStatus.Failed => "failed",
         QueueItemStatus.Cancelled => "cancelled",

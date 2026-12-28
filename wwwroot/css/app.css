@@ -1421,11 +1421,15 @@ select {
 .qrow .bdg.ok { color: var(--t2-etat-termine); }
 .qrow .bdg.ko { color: var(--t2-etat-echec); box-shadow: inset 0 0 0 1.5px currentColor; }
 .qrow .bdg.ann { color: var(--t2-etat-annule); }
+/* Incomplet : demi-disque jaune, comme un album obtenu en partie dans la Bibliothèque. */
+.bdg.inc { background: var(--t2-verre); box-shadow: var(--t2-reflet); }
+.bdg.inc i { background: linear-gradient(90deg, currentColor 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px currentColor; }
+.qrow .bdg.inc { color: var(--t2-etat-partiel); }
 /* Fonds en couleur : fond sombre propre des pastilles claires, dont le contraste ne dépend plus
    des pochettes du mur (7,0:1 au moins à .22, 6,3:1 à .32). En attente et terminé gardent leur
    verre, posé dessus. */
 :is(#app.fond-douce, #app.fond-marquee) .qrow .bdg:not(.run) { background-color: var(--t2-etat-fond); }
-:is(#app.fond-douce, #app.fond-marquee) .qrow .bdg:is(.pen, .ok) {
+:is(#app.fond-douce, #app.fond-marquee) .qrow .bdg:is(.pen, .ok, .inc) {
     background-image: linear-gradient(var(--t2-verre), var(--t2-verre));
 }
 
@@ -1452,9 +1456,29 @@ select {
 .section-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 
 /* ── Téléchargement ───────────────────────────────────────────────────────── */
-.dl-quality { margin-bottom: 18px; font-size: calc(14px * var(--t2-facteur)); color: var(--t2-texte-2); }
-.dl-quality strong { color: var(--t2-texte); }
-.dl-quality .lnk { min-height: 0; font-size: calc(14px * var(--t2-facteur)); }
+/* En-tête : titre et rappel de la qualité à gauche, « + Lien Qobuz » à droite, qui ouvre le champ. */
+.dl-tete {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-bottom: 24px;
+}
+
+.dl-tete-texte { min-width: 0; }
+.dl-tete h3 {
+    font: 600 var(--t2-taille-page)/1.1 var(--t2-titre);
+    letter-spacing: -.02em;
+    overflow-wrap: anywhere;
+}
+
+.dl-quality { margin-top: 6px; font-size: calc(15px * var(--t2-facteur)); color: var(--t2-texte-2); }
+.dl-quality .lnk { min-height: 0; font-size: inherit; color: var(--t2-texte); }
+
+.dl-lien { flex-shrink: 0; min-height: var(--t2-cible); }
+.dl-lien-plus { font-size: 1.35em; line-height: 1; }
+
+.dl-ajout { margin-bottom: 28px; }
 
 /* Champ URL : pilule de verre qui porte « En lot » et « Télécharger ». */
 .url-field {
@@ -1496,16 +1520,26 @@ select {
 
 .batch-panel textarea { resize: vertical; }
 
-/* Carte « En cours » : la pochette, le disque qui en sort, puis titre, pourcentage et segments.
-   --sortie fixe la taille de la pochette ; tout le reste en découle. */
+/* Carte « En cours » : la pochette et le disque qui en sort, titre et segments au milieu,
+   pourcentage, « Passer » et la croix à droite. --sortie fixe la taille de la pochette ; tout le
+   disque en découle. Sous 1280 px, le corps passe sous le disque (voir plus bas). */
 .now-panel {
-    --sortie: 200px;
+    --sortie: 168px;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 24px 36px;
-    align-items: start;
-    margin: 28px 0 36px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "disque corps fin";
+    gap: 16px 34px;
+    align-items: center;
+    margin: 0 0 34px;
+    padding: 22px 26px 22px 22px;
+    border-radius: 24px;
+    background: var(--t2-verre);
+    -webkit-backdrop-filter: blur(var(--t2-verre-flou)) saturate(1.4);
+    backdrop-filter: blur(var(--t2-verre-flou)) saturate(1.4);
+    box-shadow: var(--t2-reflet);
 }
+
+.now-panel .sortie { grid-area: disque; }
 
 .sortie { position: relative; width: calc(var(--sortie) * 1.48); height: var(--sortie); }
 
@@ -1573,66 +1607,94 @@ select {
     .sortie-disque.tourne .sortie-etiquette { animation: none; }
 }
 
-.now-info { min-width: 0; display: flex; flex-direction: column; }
-
-.now-cap {
-    font: 600 var(--t2-taille-cap)/1 var(--t2-texte-police);
-    letter-spacing: .16em;
-    text-transform: uppercase;
-    color: var(--t2-texte-2);
-}
+.now-corps { grid-area: corps; min-width: 0; }
 
 .now-title {
-    margin-top: 10px;
-    font: 600 var(--t2-taille-album)/1.1 var(--t2-titre);
+    font: 600 calc(28px * var(--t2-facteur))/1.15 var(--t2-titre);
     letter-spacing: -.02em;
     overflow-wrap: anywhere;
 }
 
-.now-artist { margin-top: 8px; font-size: calc(15px * var(--t2-facteur)); }
-.now-meta { margin-top: 4px; font-size: var(--t2-taille-2); color: var(--t2-texte-2); }
-.now-meta strong { color: var(--t2-texte); }
-
-.now-pct {
-    align-self: flex-end;
-    margin-top: 4px;
-    font: 600 var(--t2-taille-pct)/.95 var(--t2-titre);
-    letter-spacing: -.02em;
+.now-artist,
+.now-status {
+    margin-top: 7px;
+    font-size: calc(16px * var(--t2-facteur));
+    color: var(--t2-texte-2);
+    overflow-wrap: anywhere;
 }
 
-.now-pct small { font-size: .4em; letter-spacing: 0; }
+.now-progress { margin-top: 20px; }
 
-.now-progress { margin-top: 16px; }
-
-/* Un segment par piste : plein = téléchargée, à moitié = en cours. */
+/* Un segment par piste, large selon sa durée : plein = traitée, rouge = en échec ; celui de la
+   piste en cours se remplit selon les octets reçus (--part). */
 .seg { display: grid; gap: 4px; }
-.seg i { height: 6px; border-radius: 3px; background: var(--t2-piste); }
-.seg i.d { background: var(--t2-action); }
-.seg i.c { background: linear-gradient(90deg, var(--t2-action) 50%, var(--t2-piste) 50%); }
+.seg i { height: 8px; border-radius: 4px; background: var(--t2-piste); }
+.seg i.d { background: var(--t2-etat-cours); }
+.seg i.f { background: var(--t2-etat-echec); }
+.seg i.c { background: linear-gradient(90deg, var(--t2-etat-cours) var(--part, 0%), var(--t2-piste) var(--part, 0%)); }
 
-.now-bar { height: 6px; border-radius: 3px; background: var(--t2-piste); overflow: hidden; }
-.now-bar i { display: block; height: 100%; border-radius: 3px; background: var(--t2-action); transition: width .3s ease; }
+.now-bar { height: 8px; border-radius: 4px; background: var(--t2-piste); overflow: hidden; }
+.now-bar i { display: block; height: 100%; border-radius: 4px; background: var(--t2-etat-cours); transition: width .3s ease; }
 
-.now-status {
+/* Vitesse à gauche, temps restant à droite. Une ligne réservée même vide ; trop étroites, les deux
+   valeurs passent l'une sous l'autre. */
+.now-mesures {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 12px;
+    justify-content: space-between;
+    gap: 2px 24px;
+    min-height: 1.4em;
     margin-top: 12px;
-    font-size: var(--t2-taille-2);
+    font-size: calc(15px * var(--t2-facteur));
+    line-height: 1.4;
+    color: var(--t2-texte-2);
 }
 
-.now-item { color: var(--t2-texte-2); min-width: 0; overflow-wrap: anywhere; }
-.now-speed { margin-left: auto; color: var(--t2-texte-2); }
-
-.now-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
-
-/* File et journal côte à côte quand la place le permet. 28px sous la barre URL, comme la carte
-   « En cours » ; avec la carte, les deux marges fusionnent (36px). */
-.dl-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 28px; }
-
-@media (min-width: 1200px) {
-    .dl-columns { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.now-fin {
+    grid-area: fin;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px 20px;
 }
+
+.now-pct {
+    font: 600 calc(38px * var(--t2-facteur))/1 var(--t2-titre);
+    letter-spacing: -.02em;
+    white-space: nowrap;
+}
+
+.now-pct small { font-size: inherit; letter-spacing: 0; }
+
+/* Retour à la ligne plutôt que débordement, à 360 px comme en « Très grande ». */
+.now-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+
+/* Bureau étroit et tablette : le corps passe sous le disque, le pourcentage et les actions restent
+   à côté du disque. */
+@media (max-width: 1279px) {
+    .now-panel {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas: "disque fin" "corps corps";
+        align-items: start;
+    }
+
+    .now-fin { flex-direction: column; align-items: flex-end; justify-self: end; }
+}
+
+/* File pleine largeur, journal replié dessous. */
+.dl-file-barre {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    margin-bottom: 8px;
+}
+
+.dl-file-outils { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin-left: auto; }
+.dl-outil { min-height: var(--t2-cible); }
+
+.dl-log { margin-top: 36px; }
 
 .queue-list { display: flex; flex-direction: column; }
 .queue-empty { padding: 14px 2px; font-size: calc(14px * var(--t2-facteur)); color: var(--t2-texte-2); }
@@ -1688,6 +1750,226 @@ select {
 .qrow-err { margin-top: 4px; font-size: var(--t2-taille-2); font-style: italic; overflow-wrap: anywhere; }
 
 .qrow-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+/* File de la page Téléchargement. Au bureau large : vignette, titre, pistes, état, actions, chacun
+   sa colonne. Plus étroit : pistes et état passent sous le titre. */
+.dl-file .qrow {
+    --qrow-vignette: 60px;
+    position: relative;
+    grid-template-columns: var(--qrow-vignette) minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 16px;
+    row-gap: 4px;
+    min-height: 84px;
+    padding: 12px 0;
+}
+
+.dl-file .qrow-thumb { grid-row: 1 / 3; }
+.dl-file .qrow-text { grid-column: 2; grid-row: 1; align-self: end; }
+.dl-file .qrow-infos {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    min-width: 0;
+}
+.dl-file .qrow-actions { grid-column: 3; grid-row: 1 / 3; position: relative; z-index: 1; justify-content: flex-end; }
+
+.qrow-pistes { font-size: calc(15px * var(--t2-facteur)); color: var(--t2-texte-2); }
+
+@media (min-width: 1280px) {
+    .dl-file .qrow {
+        grid-template-columns: var(--qrow-vignette) minmax(0, 1fr) minmax(0, 170px) minmax(0, 160px) minmax(0, 190px);
+        grid-template-rows: auto;
+        column-gap: 20px;
+    }
+
+    .dl-file :is(.qrow-thumb, .qrow-text) { grid-row: auto; align-self: center; }
+    .dl-file .qrow-infos { display: contents; }
+    .dl-file .qrow-pistes { grid-column: 3; }
+    .dl-file .qrow-etat { grid-column: 4; }
+    .dl-file .qrow-actions { grid-column: 5; grid-row: auto; }
+}
+
+/* Terminés et annulés en retrait, sauf l'état (voir .qrow plus haut) et le bouton de la ligne. */
+.dl-file .qrow:is(.done, .cancelled) > :is(.qrow-infos, .qrow-ouvrir) { opacity: 1; }
+.dl-file .qrow:is(.done, .cancelled) .qrow-pistes { opacity: .7; }
+#app.fond-marquee .dl-file .qrow:is(.done, .cancelled) > :is(.qrow-infos, .qrow-ouvrir) { opacity: 1; }
+#app.fond-marquee .dl-file .qrow:is(.done, .cancelled) .qrow-pistes { opacity: .9; }
+
+/* Le flèche de dépliage tourne, comme le chevron du journal. */
+.qrow-deplier .nav-icon { transition: transform .2s; }
+.qrow-deplier[aria-expanded="true"] .nav-icon { transform: rotate(180deg); }
+
+/* Téléphone seulement : toute la ligne ouvre le menu de l'élément ; ses actions restent au-dessus. */
+.qrow-ouvrir { display: none; }
+
+/* Pistes à récupérer d'un album ou d'une playlist incomplets, sous leur ligne, alignées sur le
+   titre. */
+.dl-manque {
+    margin: 4px 0 12px 80px;
+    padding: 18px 22px 20px;
+    border-radius: 18px;
+    background: var(--t2-console);
+    box-shadow: inset 0 0 0 1px var(--t2-filet);
+}
+
+.dl-manque-titre { margin-bottom: 6px; font: 600 calc(16px * var(--t2-facteur))/1.3 var(--t2-texte-police); }
+
+.dl-manque-piste {
+    display: grid;
+    grid-template-columns: 2.2em minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    min-height: 58px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--t2-filet);
+}
+
+.dl-manque-piste:has(+ .dl-manque-actions) { border-bottom: none; }
+.dl-manque-num { color: var(--t2-texte-2); font-variant-numeric: tabular-nums; }
+.dl-manque-texte { min-width: 0; overflow-wrap: anywhere; }
+.dl-manque-texte small { display: block; margin-top: 2px; font-size: calc(15px * var(--t2-facteur)); color: var(--t2-texte-2); }
+.dl-manque-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; margin-top: 18px; }
+.dl-manque-actions .btn-primary { min-height: 48px; padding: 0 24px; }
+
+@media (max-width: 1279px) {
+    .dl-manque { margin-left: 76px; }
+}
+
+/* Listes compactes : vignette de 40 px. Sur téléphone, le panneau prend toute la largeur. */
+@media (min-width: 769px) {
+    #app.listes-compactes .dl-manque { margin-left: 56px; }
+}
+
+/* Menu d'un élément, en bas de l'écran du téléphone. Au-dessus des onglets (100), comme le panneau
+   de la Bibliothèque, sous la fenêtre de reconnexion (1000). */
+.dl-menu-voile { position: fixed; inset: 0; z-index: 300; background: rgba(8, 9, 14, .66); }
+
+.dl-menu {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 301;
+    max-height: 85vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px 18px calc(26px + env(safe-area-inset-bottom));
+    border-radius: 26px 26px 0 0;
+    background: #1B1C24;
+    box-shadow: 0 -12px 40px -12px rgba(0, 0, 0, .8);
+}
+
+.dl-menu:focus-visible { outline: none; }
+
+.dl-menu-tete {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+    padding-bottom: 14px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--t2-filet);
+}
+
+.dl-menu-tete .qrow-thumb { width: 52px; height: 52px; border-radius: 9px; }
+.dl-menu-texte { min-width: 0; }
+.dl-menu-texte h5 { font: 600 calc(17px * var(--t2-facteur))/1.3 var(--t2-texte-police); overflow-wrap: anywhere; }
+.dl-menu-texte p { margin-top: 2px; font-size: calc(14.5px * var(--t2-facteur)); color: var(--t2-texte-2); }
+
+.dl-menu-action {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    min-height: 54px;
+    padding: 0 4px;
+    border: none;
+    border-radius: 12px;
+    background: none;
+    color: var(--t2-texte);
+    font: 400 calc(16px * var(--t2-facteur))/1.3 var(--t2-texte-police);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.dl-menu-action.ko { color: var(--t2-etat-echec); }
+
+@media (hover: none) {
+    :is(.qrow-ouvrir, .dl-menu-action):active { background: var(--t2-survol); }
+}
+
+/* Téléphone : carte resserrée (disque de 118 px, corps dessous), file sans flèches ni colonne des
+   pistes, menu au toucher d'une ligne. */
+@media (max-width: 768px) {
+    .dl-tete { margin-bottom: 16px; }
+    .dl-quality { font-size: calc(14px * var(--t2-facteur)); }
+    .dl-ajout { margin-bottom: 20px; }
+
+    .now-panel {
+        --sortie: 118px;
+        gap: 16px 14px;
+        margin-bottom: 20px;
+        padding: 14px;
+        border-radius: 22px;
+    }
+
+    .now-title { font-size: calc(19px * var(--t2-facteur)); }
+    .now-artist,
+    .now-status { margin-top: 3px; font-size: calc(14px * var(--t2-facteur)); }
+    .now-progress { margin-top: 12px; }
+    .now-pct { font-size: calc(34px * var(--t2-facteur)); }
+    .now-mesures { margin-top: 10px; font-size: calc(14px * var(--t2-facteur)); }
+
+    .dl-file-barre .biblio-capsules { flex: 1 1 100%; }
+    .dl-file-outils { margin-left: 0; }
+
+    .dl-file .qrow { --qrow-vignette: 56px; column-gap: 14px; min-height: 0; }
+    .dl-file .qrow-pistes:not(.echecs) { display: none; }
+    .dl-file .qrow-bureau { display: none; }
+
+    .qrow-ouvrir {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        width: 100%;
+        padding: 0;
+        border: none;
+        border-radius: 12px;
+        background: none;
+        cursor: pointer;
+    }
+
+    .dl-manque { margin-left: 0; padding: 14px 14px 16px; }
+    .dl-manque-piste { gap: 10px; min-height: 62px; }
+    .dl-manque-texte small { font-size: calc(14px * var(--t2-facteur)); line-height: 1.35; }
+    .dl-manque-actions .btn-primary { flex: 1; }
+    /* « Voir les pistes » est dans le menu de la ligne. */
+    .dl-manque-voir { display: none; }
+
+    .dl-log { margin-top: 28px; }
+}
+
+/* « + Lien Qobuz » réduit à « + » : avec le titre, le libellé déborderait à 360 px. Il garde son
+   nom accessible. Au-delà, en « Très grande », il passe sous le titre plutôt que de déborder. */
+.dl-tete { flex-wrap: wrap; }
+
+@media (max-width: 420px) {
+    .dl-lien { width: var(--t2-cible); padding: 0; }
+    .dl-lien-mot { display: none; }
+}
+
+/* Petit écran en « Très grande » : les actions d'une ligne passent sous son texte. */
+@media (max-width: 480px) {
+    #app.texte-tres-grande .dl-file .qrow { grid-template-columns: var(--qrow-vignette) minmax(0, 1fr); }
+    #app.texte-tres-grande .dl-file .qrow-actions { grid-column: 2; grid-row: 3; }
+}
 
 .dl-log .log-output { margin-top: 10px; max-height: 420px; }
 
@@ -2912,12 +3194,6 @@ select {
     .artist-dl .btn-label { display: none; }
     .artist-dl { padding: 6px 12px; }
 
-    /* Carte « En cours » empilée : le disque au-dessus, centré. */
-    .now-panel { grid-template-columns: minmax(0, 1fr); margin: 24px 0 32px; }
-    .now-panel .sortie { justify-self: center; }
-    .dl-columns { margin-top: 24px; }
-    .now-pct { align-self: flex-start; margin-top: 16px; }
-
     /* Le champ prend la ligne, « En lot » et « Télécharger » se partagent la suivante. */
     .url-field { flex-wrap: wrap; padding: 8px 8px 8px 18px; border-radius: 26px; }
     .url-field input[type="text"] { flex: 1 1 100%; min-height: var(--t2-cible); }
@@ -3096,15 +3372,10 @@ select {
     .reconnect-spinner { animation-duration: 2.4s; }
 }
 
-/* Grands écrans : la carte « En cours » prend plus d'ampleur. */
-@media (min-width: 1200px) {
-    .now-panel { --sortie: 260px; }
-}
-
 /* Chiffres tabulaires pour les valeurs qui changent en direct. Le raccourci « font: » remet
    font-variant-numeric à normal : sans cette règle, posée en dernier, ces éléments reprendraient
    les chiffres proportionnels de Space Grotesk et la mise en page sautillerait. */
-:is(.now-pct, .now-card-pct, .now-status, .now-meta, .nav-badge, .tab-badge, .section-count,
+:is(.now-pct, .now-card-pct, .now-status, .now-mesures, .qrow-pistes, .nav-badge, .tab-badge, .section-count,
     .results-count, .bdg, .reconnect-card, .toast-notification, .session-version, .alb-format,
     .r-format, .alb-sous, .rm) {
     font-variant-numeric: tabular-nums;
