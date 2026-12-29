@@ -511,6 +511,9 @@
     // recherche lancée depuis un autre appareil, non.
     private int _followGen;
     private SearchStateService? _followed;
+
+    // Onglet actif à ramener dans la vue (barre d'onglets qui défile sur téléphone).
+    private bool _revealTab = true;
     private bool _disposed;
 
     // Défilement à poser après le prochain rendu (nouvelle recherche, autre onglet).
@@ -601,6 +604,11 @@
                 _focusId = null;
                 await JS.InvokeVoidAsync("qbdlxFocusId", id);
             }
+            if (_revealTab && ArtistId == null && State.Searched != null)
+            {
+                _revealTab = false;
+                await JS.InvokeVoidAsync("qbdlxRevealTab");
+            }
         }
         catch (JSDisconnectedException) { /* circuit fermé pendant le rendu */ }
         catch (TaskCanceledException) { /* idem, côté interop */ }
@@ -636,6 +644,7 @@
 
         var gen = ++State.Generation;
         _followGen = gen;
+        _revealTab = true;
         State.Searched = query;
         State.Albums = null;
         State.Tracks = null;
@@ -726,6 +735,7 @@
         if (State.Tab == tab) return;
         State.Tab = tab;
         _scrollTo = 0;
+        _revealTab = true;
         UpdateAmbiance();
     }
 

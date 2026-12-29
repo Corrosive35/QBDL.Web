@@ -1343,8 +1343,30 @@ select {
     }
 
     .search-tabs::-webkit-scrollbar { display: none; }
+
+    /* Les quatre onglets tiennent à 360 px en taille normale ; plus grands, la barre défile et
+       l'onglet affiché est ramené dans la vue (qbdlxRevealTab). */
+    .search-tab { padding: 0 12px; gap: 6px; }
     .rech-barre { margin: 14px 0 22px; }
-    .rech-outils { width: 100%; }
+
+    /* Outils d'un onglet, recherches récentes : une ligne qui défile, de bord à bord, sans barre
+       visible ; marges compensées pour le contour de focus. */
+    .rech-outils,
+    .rech-recentes {
+        flex-wrap: nowrap;
+        width: calc(100% + 28px);
+        margin: -5px -14px;
+        padding: 5px 14px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+
+    .rech-recentes { margin-top: 11px; }
+    :is(.rech-outils, .rech-recentes)::-webkit-scrollbar { display: none; }
+    :is(.rech-outils, .rech-recentes) > * { flex: none; }
+    .rech-outils .sort-select { width: auto; }
+    .rech-recente { max-width: 75%; }
     .rech-section { margin-top: 28px; }
 
     /* Rangées d'albums : elles défilent, de bord à bord (marge de la page compensée). */
@@ -1356,6 +1378,7 @@ select {
         overflow-x: auto;
         overscroll-behavior-x: contain;
         scroll-snap-type: x proximity;
+        scroll-padding-inline: 14px;
         scrollbar-width: none;
     }
 
@@ -1382,12 +1405,15 @@ select {
     .rech-artiste-actions .btn { flex: 1 1 auto; min-height: var(--t2-cible); }
     .rech-artiste-actions .btn:first-child { flex-basis: 100%; }
 
-    /* Filtres sur une ligne qui défile, de bord à bord. */
+    /* Filtres sur une ligne qui défile, de bord à bord : types, « Masquer les téléchargés »,
+       tri. Les groupes gardent leur largeur ; ce qui dépasse à droite montre qu'il y a la
+       suite. */
     .rech-artiste-barre {
         flex-wrap: nowrap;
         justify-content: flex-start;
-        margin: 0 -14px 14px;
-        padding: 4px 14px;
+        gap: 8px;
+        margin: -5px -14px 14px;
+        padding: 5px 14px;
         overflow-x: auto;
         overscroll-behavior-x: contain;
         scrollbar-width: none;
@@ -1395,8 +1421,19 @@ select {
 
     .rech-artiste-barre::-webkit-scrollbar { display: none; }
     .rech-artiste-barre > * { flex: none; flex-wrap: nowrap; }
-    .rech-artiste-barre .rech-outils { width: auto; }
+    .rech-artiste-barre :is(.biblio-capsules, .rech-outils) { width: auto; margin: 0; padding: 0; overflow: visible; }
     .rech-artiste-barre .sort-select { flex: none; width: auto; }
+
+    /* Piste déjà téléchargée : la coche seule, à côté du bouton ; le mot reste pour les lecteurs
+       d'écran. */
+    .rech-piste .biblio-etat.complet > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 
     /* Discographie en lignes : pochette | titre, année et qualité | état. Le pied de la carte se
        fond dans la ligne (display: contents) ; la qualité se place sous la méta, sur la zone du
@@ -1406,7 +1443,7 @@ select {
     .rech-disco .rech-alb {
         --rech-cov: calc(88px * var(--t2-facteur));
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-columns: minmax(0, 1fr) minmax(var(--t2-cible), auto);
         align-items: center;
         column-gap: 12px;
         padding: 10px 0;
@@ -1428,7 +1465,9 @@ select {
         pointer-events: none;
     }
 
-    .rech-disco .rech-alb-pied > :not(.rech-qualite) { grid-column: 2; grid-row: 1; }
+    /* État dans la colonne du bouton rond, centré sur sa largeur, d'une ligne à l'autre. */
+    .rech-disco .rech-alb-pied > :not(.rech-qualite) { grid-column: 2; grid-row: 1; justify-self: center; }
+    .rech-disco .rech-alb-pied > .rech-etat.indispo { max-width: 7.5em; }
 
     /* États en icône seule sur la ligne ; le texte reste pour les lecteurs d'écran. */
     .rech-disco :is(.biblio-etat:is(.complet, .partiel), .rech-etat.file) > span {
@@ -3619,8 +3658,6 @@ select {
 @media (max-width: 640px) {
     /* Deux colonnes de pochettes sur téléphone. */
     .alb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 14px; }
-
-    .search-tabs { gap: 22px; }
 
     /* Le champ prend la ligne, « En lot » et « Télécharger » se partagent la suivante. */
     .url-field { flex-wrap: wrap; padding: 8px 8px 8px 18px; border-radius: 26px; }
