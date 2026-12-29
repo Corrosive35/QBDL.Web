@@ -217,7 +217,7 @@
                 <div class="rech-outils">
                     @switch (State.Tab)
                     {
-                        case SearchTab.Albums when State.Albums is { Count: > 0 }:
+                        case SearchTab.Albums when State.Albums?.Count > 0:
                             <button type="button" class="biblio-capsule @(State.HiResOnly ? "on" : null)" aria-pressed="@(State.HiResOnly ? "true" : "false")"
                                     @onclick="ToggleHiRes">Hi-Res</button>
                             @if (ReleaseTypes.CanSplit(State.Albums))
@@ -233,7 +233,7 @@
                             </select>
                             @(SelectTools(ShownAlbums().Select(a => a.Id).ToList(), null))
                             break;
-                        case SearchTab.Tracks when State.Tracks is { Count: > 0 }:
+                        case SearchTab.Tracks when State.Tracks?.Count > 0:
                             <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.TrackSort" @bind:after="ViewChanged">
                                 <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
                                 <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
@@ -245,9 +245,9 @@
                                 <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
                                 <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
                             </select>
-                            @(SelectTools(null, State.Tracks.Select(t => t.Id).ToList()))
+                            @(SelectTools(null, State.Tracks!.Select(t => t.Id).ToList()))
                             break;
-                        case SearchTab.Artists when State.Artists is { Count: > 0 }:
+                        case SearchTab.Artists when State.Artists?.Count > 0:
                             <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.ArtistSort" @bind:after="ViewChanged">
                                 <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
                                 <option value="@SearchSort.TitleAsc">@Loc["sort.nameAsc"]</option>
