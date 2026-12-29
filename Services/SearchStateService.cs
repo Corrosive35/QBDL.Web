@@ -30,6 +30,12 @@ public class SearchStateService
     /// <summary>Requêtes de la recherche en cours qui n'ont pas encore répondu.</summary>
     public int Pending { get; set; }
 
+    /// <summary>Une réponse de la recherche portant ce numéro vient d'être rangée : la page qui
+    /// l'affiche se redessine, y compris une page rouverte depuis son lancement.</summary>
+    public event Action<int>? Updated;
+
+    public void NotifyUpdated(int generation) => Updated?.Invoke(generation);
+
     public SearchTab Tab { get; set; } = SearchTab.All;
 
     // Résultats des trois requêtes, null tant qu'elles n'ont pas répondu. Une requête en échec
@@ -54,10 +60,10 @@ public class SearchStateService
     public double ResultsScroll { get; set; }
 
     // ─── Page d'artiste ───
-    // La dernière ouverte : revenir d'un album ouvert depuis elle ne la recharge pas.
+    // Mémoire de la dernière discographie chargée : la rouvrir ne la redemande pas. La page garde
+    // son propre artiste ; un autre appareil du compte peut en ouvrir un autre.
     public int ArtistId { get; set; }
     public QobuzArtist? Artist { get; set; }
-    public bool ArtistFailed { get; set; }
 
     /// <summary>Une discographie se lit d'abord par ses sorties les plus récentes.</summary>
     public SearchSort ArtistAlbumSort { get; set; } = SearchSort.DateDesc;

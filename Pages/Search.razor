@@ -24,7 +24,7 @@
 <div class="rech" inert="@(AlbumId != null)">
     @if (ArtistId is { } artistId)
     {
-        var artist = State.ArtistId == artistId ? State.Artist : null;
+        var artist = _artistId == artistId ? _artist : null;
         var preview = State.Artists?.FirstOrDefault(a => a.Id == artistId);
         var name = artist?.Name ?? preview?.Name;
         var photo = preview?.Picture is { Length: > 0 } picture ? picture : artist?.PhotoUrl;
@@ -53,7 +53,7 @@
                 {
                     <p class="rech-artiste-stats">@ArtistStats(releases)</p>
                 }
-                else if (State.ArtistId == artistId && State.ArtistFailed)
+                else if (_artistId == artistId && _artistFailed)
                 {
                     <p class="search-status" role="status">
                         @Loc["search.artist.failed"]
@@ -488,6 +488,20 @@
     private int _artistGen;
     private bool _bulkBusy;
 
+    // L'artiste que montre cette page. State, commun à tous les appareils du compte, n'en garde
+    // qu'une mémoire pour le retour : un autre appareil qui ouvre un autre artiste ne vide pas
+    // celui-ci.
+    private int? _artistId;
+    private QobuzArtist? _artist;
+    private bool _artistFailed;
+
+    // Recherche que suit la page : celle qu'elle a lancée, ou celle en cours à son ouverture. Ses
+    // réponses la redessinent, même arrivées après un départ et un retour sur la page ; celles d'une
+    // recherche lancée depuis un autre appareil, non.
+    private int _followGen;
+    private SearchStateService? _followed;
+    private bool _disposed;
+
     // Défilement à poser après le prochain rendu (nouvelle recherche, autre onglet).
     private double? _scrollTo;
 
@@ -519,6 +533,12 @@
         // chaque bloc téléchargé, pour rien.
         Download.OnQueueChanged += OnQueueChanged;
         Library.Changed += OnLibraryChanged;
+
+        // Recherche en cours à l'ouverture (lancée avant un départ de la page) : ses réponses à
+        // venir redessinent cette page-ci.
+        _followed = State;
+        _followGen = _followed.Generation;
+        _followed.Updated += OnSearchUpdated;
 
         // La recherche précédente est restituée : son mur de pochettes aussi.
         UpdateAmbiance();
@@ -604,6 +624,7 @@
         }
 
         var gen = ++State.Generation;
+        _followGen = gen;
         State.Searched = query;
         State.Albums = null;
         State.Tracks = null;
@@ -616,29 +637,32 @@
         UpdateAmbiance();
         StateHasChanged();
 
+        // Les réponses vont à l'état du compte, même si la page est quittée entre-temps.
+        var state = State;
         await Task.WhenAll(
-            Fetch<QobuzSearchAlbumResult>(gen, () => Api.SearchAlbumsAsync(query, 50),
-                r => State.Albums = r?.Albums?.Items ?? new(), () => State.AlbumsFailed = true),
-            Fetch<QobuzSearchTrackResult>(gen, () => Api.SearchTracksAsync(query, 50),
-                r => State.Tracks = r?.Tracks?.Items ?? new(), () => State.TracksFailed = true),
-            Fetch<QobuzSearchArtistResult>(gen, () => Api.SearchArtistsAsync(query, 50),
-                r => State.Artists = r?.Artists?.Items ?? new(), () => State.ArtistsFailed = true));
+            Fetch<QobuzSearchAlbumResult>(state, gen, () => Api.SearchAlbumsAsync(query, 50),
+                r => state.Albums = r?.Albums?.Items ?? new(), () => state.AlbumsFailed = true),
+            Fetch<QobuzSearchTrackResult>(state, gen, () => Api.SearchTracksAsync(query, 50),
+                r => state.Tracks = r?.Tracks?.Items ?? new(), () => state.TracksFailed = true),
+            Fetch<QobuzSearchArtistResult>(state, gen, () => Api.SearchArtistsAsync(query, 50),
+                r => state.Artists = r?.Artists?.Items ?? new(), () => state.ArtistsFailed = true));
     }
 
     // Une réponse arrivée après une nouvelle recherche, ou après l'effacement du champ, est
     // ignorée.
-    private async Task Fetch<T>(int gen, Func<Task<T?>> request, Action<T?> received, Action failed) where T : class
+    private static async Task Fetch<T>(SearchStateService state, int gen, Func<Task<T?>> request, Action<T?> received,
+        Action failed) where T : class
     {
         T? result = null;
         var ok = true;
         try { result = await request(); }
         catch (Exception) { ok = false; }
 
-        if (gen != State.Generation) return;
+        if (gen != state.Generation) return;
         if (ok) received(result); else failed();
-        State.Pending--;
-        UpdateAmbiance();
-        StateHasChanged();
+        state.Pending--;
+        // La page qui suit cette recherche se redessine : celle-ci, ou celle rouverte depuis.
+        state.NotifyUpdated(gen);
     }
 
     private async Task OpenLink(string canonical, string kind, string refId)
@@ -669,7 +693,7 @@
     {
         State.Query = "";
         State.Searched = null;
-        State.Generation++;
+        _followGen = ++State.Generation;
         State.Pending = 0;
         State.Albums = null;
         State.Tracks = null;
@@ -761,7 +785,7 @@
 
     // L'album tel que la carte cliquée le connaît : l'en-tête du panneau s'affiche sans attendre.
     private QobuzAlbum? PreviewFor(string id) =>
-        (ArtistId != null ? State.Artist?.Albums?.Items.FirstOrDefault(a => a.Id == id) : null)
+        (ArtistId != null ? _artist?.Albums?.Items.FirstOrDefault(a => a.Id == id) : null)
         ?? State.Albums?.FirstOrDefault(a => a.Id == id)
         ?? State.Tracks?.Select(t => t.Album).FirstOrDefault(a => a?.Id == id);
 
@@ -820,26 +844,37 @@
     // ou des résultats, ne la redemande pas. Un échec se retente depuis la page.
     private async Task LoadArtist(int id)
     {
-        if (State.ArtistId == id && State.Artist != null) return;
-        var gen = ++_artistGen;
-        if (State.ArtistId != id) State.ArtistType = ReleaseFilter.Albums;
-        State.ArtistId = id;
-        State.Artist = null;
-        State.ArtistFailed = false;
+        if (_artistId != id)
+        {
+            _artistId = id;
+            _artist = null;
+            // Autre artiste : la discographie s'ouvre sur ses albums.
+            if (State.ArtistId != id) State.ArtistType = ReleaseFilter.Albums;
+        }
+        if (_artist != null) return;
+        _artistFailed = false;
+        if (State.ArtistId == id && State.Artist != null)
+        {
+            _artist = State.Artist;
+            return;
+        }
 
+        var gen = ++_artistGen;
         QobuzArtist? artist = null;
         try { artist = await Api.GetArtistFullAsync(id.ToString(CultureInfo.InvariantCulture)); }
         catch (Exception) { /* signalé sur la page */ }
 
-        if (gen != _artistGen || State.ArtistId != id) return;
+        if (_disposed || gen != _artistGen || _artistId != id) return;
         if (artist == null)
         {
-            State.ArtistFailed = true;
+            _artistFailed = true;
         }
         else
         {
             // Une sortie présente sur deux pages de la discographie ne compte qu'une fois.
             if (artist.Albums != null) artist.Albums.Items = artist.Albums.Items.DistinctBy(a => a.Id).ToList();
+            _artist = artist;
+            State.ArtistId = id;
             State.Artist = artist;
         }
         UpdateAmbiance();
@@ -870,7 +905,7 @@
     // Discographie affichée : type choisi (s'il est proposé), téléchargés masqués, puis le tri.
     private List<QobuzAlbum> ArtistShownAlbums()
     {
-        if (ArtistId == null || State.ArtistId != ArtistId || State.Artist?.Albums?.Items is not { } items)
+        if (ArtistId == null || _artistId != ArtistId || _artist?.Albums?.Items is not { } items)
             return new();
         IEnumerable<QobuzAlbum> albums = items;
         if (ReleaseTypes.CanSplit(items)) albums = ReleaseTypes.Filter(albums, State.ArtistType);
@@ -930,7 +965,7 @@
     // vient pas, les autres sorties partent quand même et le message le dit.
     private async Task DownloadMissing()
     {
-        if (_bulkBusy || ArtistId is not { } artistId || State.ArtistId != artistId || State.Artist is not { } artist)
+        if (_bulkBusy || ArtistId is not { } artistId || _artistId != artistId || _artist is not { } artist)
             return;
         _bulkBusy = true;
         try
@@ -1167,6 +1202,17 @@
         if (ownerId == null || ownerId == _me) InvokeAsync(StateHasChanged);
     }
 
+    private void OnSearchUpdated(int generation)
+    {
+        if (generation != _followGen || _disposed) return;
+        InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            UpdateAmbiance();
+            StateHasChanged();
+        });
+    }
+
     // « 3 sur 12 », « Téléchargé », les derniers albums obtenus et les chiffres d'un artiste
     // viennent de la bibliothèque. Les téléchargés masqués peuvent changer le mur du fond.
     private void OnLibraryChanged(string ownerId)
@@ -1181,9 +1227,11 @@
 
     public override void Dispose()
     {
+        _disposed = true;
         base.Dispose();
         Download.OnQueueChanged -= OnQueueChanged;
         Library.Changed -= OnLibraryChanged;
+        if (_followed != null) _followed.Updated -= OnSearchUpdated;
         Ambiance.Clear(this);
     }
 
@@ -1326,7 +1374,7 @@
         // identifiant sélectionné lors d'une recherche précédente n'est plus dans les listes : on
         // l'enfile alors sur sa seule URL, plutôt que de le perdre en route.
         var albumById = new Dictionary<string, QobuzAlbum>();
-        foreach (var a in (State.Artist?.Albums?.Items ?? new()).Concat(State.Albums ?? new()))
+        foreach (var a in (_artist?.Albums?.Items ?? new()).Concat(State.Albums ?? new()))
             albumById[a.Id] = a;
 
         var trackById = new Dictionary<int, QobuzTrack>();
