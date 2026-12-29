@@ -743,6 +743,19 @@ public class DownloadService
     public EnqueueResult Enqueue(string ownerId, string url, string? label = null, string? subLabel = null, string? thumbnail = null,
         IReadOnlyList<int>? trackIds = null, int trackTotal = 0, int albumTrackCount = 0)
     {
+        var result = EnqueueCore(ownerId, url, label, subLabel, thumbnail, trackIds, trackTotal, albumTrackCount, out var changed);
+        // Hors verrou : un abonné Blazor poste sur le dispatcher de son circuit, lever l'événement
+        // sous _gate inviterait l'interblocage.
+        if (changed) RaiseQueueChanged(ownerId);
+        return result;
+    }
+
+    /// <summary>Ajout sans notification : <paramref name="changed"/> dit si la file a changé, et
+    /// l'appelant lève OnQueueChanged, une fois pour tout un lot (<see cref="EnqueueMany"/>).</summary>
+    private EnqueueResult EnqueueCore(string ownerId, string url, string? label, string? subLabel, string? thumbnail,
+        IReadOnlyList<int>? trackIds, int trackTotal, int albumTrackCount, out bool changed)
+    {
+        changed = false;
         if (!TryParseQobuzUrl(url, out var canonical, out var kind, out var refId))
         {
             Log(ownerId, TranslatorFor(ownerId).T("log.invalidUrl", url));
@@ -869,9 +882,7 @@ public class DownloadService
             }
         }
 
-        // Hors verrou : un abonné Blazor poste sur le dispatcher de son circuit, lever l'événement
-        // sous _gate inviterait l'interblocage.
-        if (result != EnqueueResult.AlreadyQueued || countChanged) RaiseQueueChanged(ownerId);
+        changed = result != EnqueueResult.AlreadyQueued || countChanged;
         return result;
     }
 
@@ -898,12 +909,18 @@ public class DownloadService
     private static bool SameSelection(IReadOnlyList<int>? a, IReadOnlyList<int>? b) =>
         a == null || b == null ? a == null && b == null : a.Count == b.Count && a.ToHashSet().SetEquals(b);
 
+    /// <summary>Ajout d'un lot (sélection, discographie, liens collés) : une seule notification à la
+    /// fin, au lieu d'un rafraîchissement de chaque page abonnée par élément. Le worker démarre dès le
+    /// premier ajout ; l'enregistrement de la file ne dépend pas de la notification.</summary>
     public (int added, int requeued, int duplicates, int invalid) EnqueueMany(string ownerId, IEnumerable<QueueRequest> requests)
     {
         int added = 0, requeued = 0, duplicates = 0, invalid = 0;
+        var anyChange = false;
         foreach (var r in requests)
         {
-            switch (Enqueue(ownerId, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal, r.AlbumTrackCount))
+            var result = EnqueueCore(ownerId, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal, r.AlbumTrackCount, out var changed);
+            anyChange |= changed;
+            switch (result)
             {
                 case EnqueueResult.Added: added++; break;
                 case EnqueueResult.Requeued:
@@ -912,6 +929,7 @@ public class DownloadService
                 default: invalid++; break;
             }
         }
+        if (anyChange) RaiseQueueChanged(ownerId);
         return (added, requeued, duplicates, invalid);
     }
 

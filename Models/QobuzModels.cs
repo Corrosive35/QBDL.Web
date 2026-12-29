@@ -86,7 +86,19 @@ public class QobuzAlbum
     [JsonProperty("upc")] public string? UPC { get; set; }
     [JsonProperty("copyright")] public string? Copyright { get; set; }
     [JsonProperty("description")] public string? Description { get; set; }
-    [JsonProperty("product_type")] public string ProductType { get; set; } = "album";
+    // « album » par défaut : les étiquettes et %releasetype% en dépendent. Ce défaut cache l'absence
+    // du champ, que ReceivedProductType garde visible.
+    [JsonProperty("product_type")]
+    public string ProductType
+    {
+        get => _productType;
+        set { _productType = value; ReceivedProductType = value; }
+    }
+    private string _productType = "album";
+
+    /// <summary>Type tel que Qobuz l'a envoyé (« album », « ep », « single »…), null s'il manquait :
+    /// la Recherche ne classe les sorties par type que si toutes en ont un.</summary>
+    [JsonIgnore] public string? ReceivedProductType { get; private set; }
     [JsonProperty("streamable")] public bool Streamable { get; set; } = true;
     [JsonProperty("parental_warning")] public bool ParentalWarning { get; set; }
     [JsonProperty("tracks_count")] public int TracksCount { get; set; }

@@ -28,5 +28,10 @@ public class UserAccount
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public string? ListDensity { get; set; }
 
+    // Dernières recherches lancées, la plus récente en tête (UserStore.AddRecentSearch). Absentes de
+    // users.json tant qu'aucune recherche n'a été lancée ; une version antérieure les ignore.
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public List<string>? RecentSearches { get; set; }
+
     public UserSettings Settings { get; set; } = new();
 }

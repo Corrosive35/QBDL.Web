@@ -126,6 +126,51 @@ public sealed class UserStore
         }
     }
 
+    // ─── Recherches récentes ───
+
+    public const int RecentSearchLimit = 8;
+
+    // Au-delà, la saisie n'est plus une recherche qu'on relance d'un toucher : rien n'est retenu.
+    private const int RecentSearchMaxLength = 200;
+
+    /// <summary>Dernières recherches du compte, la plus récente en tête.</summary>
+    public IReadOnlyList<string> RecentSearches(string id)
+    {
+        lock (_lock) return _file.Users.FirstOrDefault(u => u.Id == id)?.RecentSearches?.ToList() ?? new List<string>();
+    }
+
+    /// <summary>
+    /// Recherche lancée : elle passe en tête, sans doublon (casse et accents ignorés, la dernière
+    /// écriture l'emporte), et les plus anciennes au-delà de <see cref="RecentSearchLimit"/> tombent.
+    /// Rien n'est écrit si elle est déjà en tête, telle quelle.
+    /// </summary>
+    public void AddRecentSearch(string id, string query)
+    {
+        var text = query.Trim();
+        if (text.Length == 0 || text.Length > RecentSearchMaxLength) return;
+        var key = LibraryEntry.Fold(text);
+
+        lock (_lock)
+        {
+            var user = _file.Users.FirstOrDefault(u => u.Id == id);
+            if (user == null) return;
+            var list = user.RecentSearches ?? new List<string>();
+            if (list.Count > 0 && list[0] == text) return;
+
+            list = list.Where(q => LibraryEntry.Fold(q) != key).ToList();
+            list.Insert(0, text);
+            if (list.Count > RecentSearchLimit) list.RemoveRange(RecentSearchLimit, list.Count - RecentSearchLimit);
+            user.RecentSearches = list;
+            // Une liste de recherches perdue ne vaut pas l'échec de la recherche elle-même : elle
+            // reste en mémoire, et le prochain enregistrement du fichier l'emportera.
+            try { SaveLocked(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Recherches récentes non enregistrées");
+            }
+        }
+    }
+
     /// <summary>
     /// Premier administrateur d'une instance qui n'a encore aucun compte. Refusé dès qu'un compte
     /// existe : la vérification et la création se font sous le même verrou, deux requêtes
