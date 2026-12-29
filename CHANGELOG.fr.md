@@ -64,6 +64,27 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   bibliothèque connaît et un message, et le retrait reste possible. Une playlist ouvre un panneau
   simple avec « Relancer la playlist » et le retrait.
 
+- **Écran d'ouverture de la Recherche** : sans recherche en cours, la page montre les recherches
+  récentes du compte (8 au plus, la dernière en tête, gardées après un redémarrage ; enregistrées au
+  lancement d'une recherche, pas à la frappe ; la même recherche écrite avec une autre casse ou
+  d'autres accents n'est gardée qu'une fois) et les derniers albums obtenus, d'après la
+  bibliothèque, sur une rangée au bureau et une rangée qui défile sur téléphone, chacun ouvrant son
+  album ; la rangée n'apparaît pas tant que la bibliothèque est vide. La croix du champ le vide et
+  ramène cet écran. Un lien Qobuz collé dans le champ ouvre son album ou la page de son artiste ;
+  les autres liens partent dans la file et ne sont pas gardés comme recherches. `users.json` gagne
+  un champ facultatif pour les recherches récentes.
+- **Page d'un artiste** (`/recherche/artiste/<id>`), ouverte depuis les résultats ou par un lien :
+  photo, nom, nombre de sorties avec celles déjà téléchargées ou incomplètes, et toute la
+  discographie, les plus récentes en tête, avec « Masquer les téléchargés », le tri, et les
+  capsules « Albums » / « EP et singles » quand Qobuz donne un type à chaque sortie. « Télécharger
+  les 21 manquantes » met dans la file un élément par album pour chaque sortie ni complète ni déjà
+  en file, quels que soient les filtres, et seulement les pistes manquantes d'une sortie
+  incomplète. Vérification du streaming active, une sortie non disponible en streaming n'est pas
+  comptée, et une ligne le dit. Si les pistes d'une sortie incomplète ne peuvent pas être
+  chargées, les autres partent quand même et le message le dit. Le bouton devient ensuite « 21
+  sorties dans la file » ou « Tout est téléchargé » ; une discographie déjà en file en un seul
+  élément affiche « Discographie dans la file ». Sur téléphone, la discographie s'affiche en
+  lignes.
 ### Changed
 - **Paramètres en rubriques** : la page Paramètres devient une liste de rubriques (Compte Qobuz,
   Qualité et dossier, Noms des fichiers, Tags, Pochettes, Options avancées, Mon compte, et
@@ -147,6 +168,28 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   - Le champ de lien s'ouvre avec « + Lien Qobuz », « En lot » compris ; sous 385 px (420 px avec
     une taille de texte plus grande), le bouton ne garde que son « + ».
 
+- **Résultats de la Recherche en onglets** : Tout, Albums, Pistes et Artistes, nourris par trois
+  requêtes lancées ensemble (50 résultats chacune) ; changer d'onglet ne relance pas la recherche,
+  et Entrée garde l'onglet affiché. Une requête en échec le dit dans sa section sans effacer les
+  autres ; une réponse arrivée après une nouvelle recherche est ignorée. Tout montre des artistes,
+  une rangée d'albums et cinq pistes, chacun avec « Voir les N » ; une section vide n'apparaît pas,
+  et une recherche sans résultat le dit.
+  - Les cartes d'album indiquent l'année et le nombre de pistes, « Hi-Res » avec la fréquence ou
+    « CD 16 bits », puis un seul état : le bouton de téléchargement, « Dans la file », « 3 sur 12 »
+    ou « Téléchargé ». « Sélectionner » change les boutons en cases, sur tous les onglets et d'une
+    recherche à l'autre ; la sélection part dans la file dans l'ordre affiché. L'onglet Albums
+    gagne un filtre Hi-Res et, quand chaque album a un type, un filtre par type.
+  - Un album s'ouvre dans le panneau de la Bibliothèque, à sa propre adresse
+    (`/recherche/album/<id>`, ou sous celle de son artiste), même s'il n'est pas dans la
+    bibliothèque : les pistes déjà obtenues sont décochées, et le pied indique « 3 pistes déjà
+    téléchargées » à côté de « Télécharger 9 pistes ». Le retour, celui d'Android dans
+    l'application compris, ferme le panneau, puis la page de l'artiste ; les résultats reviennent
+    avec leur onglet, leur tri et leur position de défilement, et le focus revient à la carte ou à
+    l'artiste.
+  - La liste « Pistes » dépliée sous une carte d'album et l'artiste déplié en ligne disparaissent.
+  - Les messages d'ajout restent 5 secondes et proposent « Voir la file ». Le lien Recherche reste
+    allumé sur les nouvelles adresses ; dans Firefox, la barre de défilement de la page prend les
+    couleurs du thème.
 ### Fixed
 - Une requête à Qobuz restée sans réponse (délai dépassé) ne termine plus un élément « Annulé » sans
   que personne l'ait annulé : c'est un échec, « Connexion interrompue pendant le téléchargement »,

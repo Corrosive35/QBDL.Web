@@ -1,6 +1,9 @@
 @page "/"
 @page "/search"
 @page "/recherche/album/{AlbumId}"
+@page "/recherche/artiste/{ArtistId:int}"
+@page "/recherche/artiste/{ArtistId:int}/album/{AlbumId}"
+@using System.Globalization
 @inject QobuzApiService Api
 @inject DownloadService Download
 @inject LibraryService Library
@@ -14,284 +17,390 @@
 
 @* Recherche. Champ vide et rien de cherché : l'écran d'ouverture (recherches récentes, derniers
    albums obtenus). Sinon les résultats, en quatre onglets, obtenus par trois requêtes lancées
-   ensemble ; changer d'onglet ne relance rien. Un album ouvert a sa propre adresse : le retour du
-   navigateur, et celui d'Android dans l'application, ferme le panneau, et la page garde onglet,
-   tri, sélection et défilement. *@
+   ensemble ; changer d'onglet ne relance rien. Un artiste et un album ouverts ont leur propre
+   adresse : le retour du navigateur, et celui d'Android dans l'application, ferme le panneau,
+   puis la page de l'artiste, et les résultats reviennent avec onglet, tri, sélection et
+   défilement. *@
 <div class="rech" inert="@(AlbumId != null)">
-    <h3 class="rech-titre">@Loc["search.title"]</h3>
-
-    <div class="search-field rech-champ">
-        <NavIcon Name="search" />
-        <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" @ref="_field"
-               aria-label='@Loc["search.placeholder"]' placeholder='@Loc["search.placeholder"]'
-               @bind="State.Query" @bind:event="oninput" @onkeydown="OnKeyDown" />
-        @if (State.Query.Length > 0 || State.Searched != null)
-        {
-            <button type="button" class="ic rech-effacer" aria-label='@Loc["search.clear"]' title='@Loc["search.clear"]'
-                    @onclick="ClearSearch">
-                <NavIcon Name="close" />
-            </button>
-        }
-    </div>
-
-    @if (State.Searched == null)
+    @if (ArtistId is { } artistId)
     {
-        var recent = Users.RecentSearches(_me);
-        var shelf = RecentAlbums();
+        var artist = State.ArtistId == artistId ? State.Artist : null;
+        var preview = State.Artists?.FirstOrDefault(a => a.Id == artistId);
+        var name = artist?.Name ?? preview?.Name;
+        var photo = preview?.Picture is { Length: > 0 } picture ? picture : artist?.PhotoUrl;
+        var releases = artist != null ? Discography(artist) : new List<ReleaseState>();
+        var unavailable = releases.Count(r => r.Unavailable && !r.Complete && !r.Queued);
 
-        @if (recent.Count > 0)
-        {
-            <div class="rech-recentes" role="group" aria-label='@Loc["search.recent"]'>
-                <span class="rech-recentes-ic" aria-hidden="true"><NavIcon Name="clock" /></span>
-                @foreach (var query in recent)
+        @* Page d'un artiste : toute sa discographie, ce qui en est déjà obtenu, et de quoi
+           télécharger d'un coup ce qui manque. *@
+        <button type="button" class="rech-retour" @onclick="LeaveArtist">
+            <NavIcon Name="back" />
+            <span>@(State.Searched != null ? Loc.T("search.artist.backResults", State.Searched) : Loc["nav.search"])</span>
+        </button>
+
+        <div class="rech-artiste-tete">
+            @if (!string.IsNullOrEmpty(photo))
+            {
+                <img class="artist-avatar" src="@photo" alt="" width="176" height="176" decoding="async" />
+            }
+            else
+            {
+                <span class="artist-avatar artist-avatar-placeholder" aria-hidden="true">@Initial(name)</span>
+            }
+            <div class="rech-artiste-infos">
+                <h3 class="rech-artiste-nom">@(name ?? Loc["search.artist.title"])</h3>
+                @if (artist != null)
                 {
-                    <button type="button" class="biblio-capsule rech-recente" @onclick="() => SearchFor(query)"><span>@query</span></button>
+                    <p class="rech-artiste-stats">@ArtistStats(releases)</p>
+                }
+                else if (State.ArtistId == artistId && State.ArtistFailed)
+                {
+                    <p class="search-status" role="status">
+                        @Loc["search.artist.failed"]
+                        <button type="button" class="lnk" @onclick="() => LoadArtist(artistId)">@Loc["search.artist.retry"]</button>
+                    </p>
+                }
+                else
+                {
+                    <p class="search-status" role="status">@Loc["search.artist.loading"]</p>
                 }
             </div>
-        }
-
-        @if (shelf.Count > 0)
-        {
-            <section class="rech-section" aria-labelledby="rech-t-recents">
-                <div class="rech-section-tete">
-                    <h4 id="rech-t-recents" class="rech-section-titre">@Loc["search.recentDownloads"]</h4>
-                    <a class="lnk" href="/bibliotheque">@Loc["nav.library"]</a>
-                </div>
-                <div class="rech-rangee">
-                    @foreach (var entry in shelf)
+            @if (releases.Count > 0)
+            {
+                <div class="rech-artiste-actions">
+                    @(ArtistAction(artistId, releases))
+                    <button type="button" class="btn btn-secondary @(_selecting ? "on" : null)" aria-pressed="@(_selecting ? "true" : "false")"
+                            @onclick="ToggleSelecting">@Loc["search.select"]</button>
+                    @if (_selecting)
                     {
-                        <a class="alb rech-recent" href="@AlbumHref(entry.Id)" id="ra-@entry.Id" @key="entry.Key">
-                            <span class="alb-cov">
-                                @if (entry.Image != null)
-                                {
-                                    <img src="@entry.Image" width="230" height="230" alt="" loading="lazy" decoding="async" />
-                                }
-                            </span>
-                            <span class="alb-meta">
-                                <span class="alb-titre" title="@entry.Title">@entry.Title</span>
-                                <span class="alb-sous">@entry.Artist</span>
-                            </span>
-                        </a>
+                        var ids = ArtistShownAlbums().Select(a => a.Id).ToList();
+                        var all = ids.Count > 0 && ids.All(_selectedAlbums.Contains);
+                        <button type="button" class="btn btn-secondary" @onclick="() => SelectAll(ids, null, all)">
+                            @(all ? Loc["search.deselectAll"] : Loc["search.selectAll"])
+                        </button>
                     }
                 </div>
-            </section>
+                @if (unavailable > 0)
+                {
+                    <p class="rech-artiste-mention">@Loc.P("search.artist.unavailable", unavailable)</p>
+                }
+            }
+        </div>
+
+        @if (artist != null && releases.Count == 0)
+        {
+            <p class="search-status" role="status">@Loc["search.artist.empty"]</p>
+        }
+        else if (artist != null)
+        {
+            var items = artist.Albums!.Items;
+            var shownReleases = ArtistShownAlbums();
+
+            <div class="rech-artiste-barre">
+                @if (ReleaseTypes.CanSplit(items))
+                {
+                    <div class="biblio-capsules" role="group" aria-label='@Loc["search.type"]'>
+                        @foreach (var (filter, key) in ReleaseTabs)
+                        {
+                            var on = State.ArtistType == filter;
+                            <button type="button" class="biblio-capsule @(on ? "on" : null)" aria-pressed="@(on ? "true" : "false")"
+                                    @onclick="() => SetArtistType(filter)">
+                                <span>@Loc[key]</span><span class="biblio-nombre">@ReleaseTypes.Filter(items, filter).Count()</span>
+                            </button>
+                        }
+                    </div>
+                }
+                <div class="rech-outils">
+                    <button type="button" class="biblio-capsule @(State.HideDownloaded ? "on" : null)" aria-pressed="@(State.HideDownloaded ? "true" : "false")"
+                            @onclick="ToggleHideDownloaded">@Loc["search.artist.hideDownloaded"]</button>
+                    <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.ArtistAlbumSort" @bind:after="ViewChanged">
+                        @AlbumSortOptions
+                    </select>
+                </div>
+            </div>
+
+            @if (shownReleases.Count == 0)
+            {
+                <p class="search-status" role="status">@(State.HideDownloaded ? Loc["search.artist.allHidden"] : Loc["search.noMatch"])</p>
+            }
+            else
+            {
+                <div class="alb-grid rech-disco">
+                    @foreach (var album in shownReleases)
+                    {
+                        @(AlbumCard(album, ArtistAlbumHref(artistId, album.Id), showArtist: false))
+                    }
+                </div>
+            }
         }
     }
     else
     {
-        <div class="rech-barre">
-            <div class="search-tabs" role="tablist" aria-label='@Loc["search.title"]'>
-                @foreach (var (tab, key) in Tabs)
-                {
-                    var on = State.Tab == tab;
-                    var count = on ? CountOf(tab) : null;
-                    <button type="button" role="tab" class="search-tab @(on ? "on" : null)" aria-selected="@(on ? "true" : "false")"
-                            @onclick="() => SetTab(tab)">
-                        <span>@Loc[key]</span>
-                        @if (count != null)
-                        {
-                            <span class="biblio-nombre">@count</span>
-                        }
-                    </button>
-                }
-            </div>
+        <h3 class="rech-titre">@Loc["search.title"]</h3>
 
-            <div class="rech-outils">
-                @switch (State.Tab)
-                {
-                    case SearchTab.Albums when State.Albums is { Count: > 0 }:
-                        <button type="button" class="biblio-capsule @(State.HiResOnly ? "on" : null)" aria-pressed="@(State.HiResOnly ? "true" : "false")"
-                                @onclick="ToggleHiRes">Hi-Res</button>
-                        @if (ReleaseTypes.CanSplit(State.Albums))
-                        {
-                            <select class="sort-select" aria-label='@Loc["search.type"]' @bind="State.AlbumType" @bind:after="ViewChanged">
-                                <option value="@ReleaseFilter.All">@Loc["search.type.all"]</option>
-                                <option value="@ReleaseFilter.Albums">@Loc["search.type.albums"]</option>
-                                <option value="@ReleaseFilter.EpSingles">@Loc["search.type.epSingles"]</option>
-                            </select>
-                        }
-                        <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.AlbumSort" @bind:after="ViewChanged">
-                            <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
-                            <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
-                            <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
-                            <option value="@SearchSort.ArtistAsc">@Loc["sort.artistAsc"]</option>
-                            <option value="@SearchSort.ArtistDesc">@Loc["sort.artistDesc"]</option>
-                            <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
-                            <option value="@SearchSort.DateAsc">@Loc["sort.dateAsc"]</option>
-                            <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
-                            <option value="@SearchSort.CountDesc">@Loc["sort.tracksDesc"]</option>
-                            <option value="@SearchSort.CountAsc">@Loc["sort.tracksAsc"]</option>
-                            <option value="@SearchSort.LabelAsc">@Loc["sort.labelAsc"]</option>
-                        </select>
-                        @(SelectTools(ShownAlbums().Select(a => a.Id).ToList(), null))
-                        break;
-                    case SearchTab.Tracks when State.Tracks is { Count: > 0 }:
-                        <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.TrackSort" @bind:after="ViewChanged">
-                            <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
-                            <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
-                            <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
-                            <option value="@SearchSort.ArtistAsc">@Loc["sort.artistAsc"]</option>
-                            <option value="@SearchSort.AlbumAsc">@Loc["sort.albumAsc"]</option>
-                            <option value="@SearchSort.DurationAsc">@Loc["sort.durationAsc"]</option>
-                            <option value="@SearchSort.DurationDesc">@Loc["sort.durationDesc"]</option>
-                            <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
-                            <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
-                        </select>
-                        @(SelectTools(null, State.Tracks.Select(t => t.Id).ToList()))
-                        break;
-                    case SearchTab.Artists when State.Artists is { Count: > 0 }:
-                        <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.ArtistSort" @bind:after="ViewChanged">
-                            <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
-                            <option value="@SearchSort.TitleAsc">@Loc["sort.nameAsc"]</option>
-                            <option value="@SearchSort.TitleDesc">@Loc["sort.nameDesc"]</option>
-                            <option value="@SearchSort.CountDesc">@Loc["sort.albumsDesc"]</option>
-                            <option value="@SearchSort.CountAsc">@Loc["sort.albumsAsc"]</option>
-                        </select>
-                        break;
-                }
-            </div>
+        <div class="search-field rech-champ">
+            <NavIcon Name="search" />
+            <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" @ref="_field"
+                   aria-label='@Loc["search.placeholder"]' placeholder='@Loc["search.placeholder"]'
+                   @bind="State.Query" @bind:event="oninput" @onkeydown="OnKeyDown" />
+            @if (State.Query.Length > 0 || State.Searched != null)
+            {
+                <button type="button" class="ic rech-effacer" aria-label='@Loc["search.clear"]' title='@Loc["search.clear"]'
+                        @onclick="ClearSearch">
+                    <NavIcon Name="close" />
+                </button>
+            }
         </div>
 
-        @if (State.Pending > 0)
+        @if (State.Searched == null)
         {
-            <p class="search-status" role="status">@Loc["search.searching"]</p>
-        }
+            var recent = Users.RecentSearches(_me);
+            var shelf = RecentAlbums();
 
-        @switch (State.Tab)
+            @if (recent.Count > 0)
+            {
+                <div class="rech-recentes" role="group" aria-label='@Loc["search.recent"]'>
+                    <span class="rech-recentes-ic" aria-hidden="true"><NavIcon Name="clock" /></span>
+                    @foreach (var query in recent)
+                    {
+                        <button type="button" class="biblio-capsule rech-recente" @onclick="() => SearchFor(query)"><span>@query</span></button>
+                    }
+                </div>
+            }
+
+            @if (shelf.Count > 0)
+            {
+                <section class="rech-section" aria-labelledby="rech-t-recents">
+                    <div class="rech-section-tete">
+                        <h4 id="rech-t-recents" class="rech-section-titre">@Loc["search.recentDownloads"]</h4>
+                        <a class="lnk" href="/bibliotheque">@Loc["nav.library"]</a>
+                    </div>
+                    <div class="rech-rangee">
+                        @foreach (var entry in shelf)
+                        {
+                            <a class="alb rech-recent" href="@AlbumHref(entry.Id)" id="ra-@entry.Id" @key="entry.Key">
+                                <span class="alb-cov">
+                                    @if (entry.Image != null)
+                                    {
+                                        <img src="@entry.Image" width="230" height="230" alt="" loading="lazy" decoding="async" />
+                                    }
+                                </span>
+                                <span class="alb-meta">
+                                    <span class="alb-titre" title="@entry.Title">@entry.Title</span>
+                                    <span class="alb-sous">@entry.Artist</span>
+                                </span>
+                            </a>
+                        }
+                    </div>
+                </section>
+            }
+        }
+        else
         {
-            case SearchTab.Albums:
-                @if (State.AlbumsFailed)
-                {
-                    <p class="search-status" role="status">@Loc["search.failed.albums"]</p>
-                }
-                else if (State.Albums is { } albums)
-                {
-                    var shown = ShownAlbums();
-                    @if (albums.Count == 0)
+            <div class="rech-barre">
+                <div class="search-tabs" role="tablist" aria-label='@Loc["search.title"]'>
+                    @foreach (var (tab, key) in Tabs)
                     {
-                        <p class="search-status" role="status">@Loc["search.noAlbums"]</p>
-                    }
-                    else if (shown.Count == 0)
-                    {
-                        <p class="search-status" role="status">@Loc["search.noMatch"]</p>
-                    }
-                    else
-                    {
-                        <div class="alb-grid">
-                            @foreach (var album in shown)
+                        var on = State.Tab == tab;
+                        var count = on ? CountOf(tab) : null;
+                        <button type="button" role="tab" class="search-tab @(on ? "on" : null)" aria-selected="@(on ? "true" : "false")"
+                                @onclick="() => SetTab(tab)">
+                            <span>@Loc[key]</span>
+                            @if (count != null)
                             {
-                                @(AlbumCard(album))
+                                <span class="biblio-nombre">@count</span>
+                            }
+                        </button>
+                    }
+                </div>
+
+                <div class="rech-outils">
+                    @switch (State.Tab)
+                    {
+                        case SearchTab.Albums when State.Albums is { Count: > 0 }:
+                            <button type="button" class="biblio-capsule @(State.HiResOnly ? "on" : null)" aria-pressed="@(State.HiResOnly ? "true" : "false")"
+                                    @onclick="ToggleHiRes">Hi-Res</button>
+                            @if (ReleaseTypes.CanSplit(State.Albums))
+                            {
+                                <select class="sort-select" aria-label='@Loc["search.type"]' @bind="State.AlbumType" @bind:after="ViewChanged">
+                                    <option value="@ReleaseFilter.All">@Loc["search.type.all"]</option>
+                                    <option value="@ReleaseFilter.Albums">@Loc["search.type.albums"]</option>
+                                    <option value="@ReleaseFilter.EpSingles">@Loc["search.type.epSingles"]</option>
+                                </select>
+                            }
+                            <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.AlbumSort" @bind:after="ViewChanged">
+                                @AlbumSortOptions
+                            </select>
+                            @(SelectTools(ShownAlbums().Select(a => a.Id).ToList(), null))
+                            break;
+                        case SearchTab.Tracks when State.Tracks is { Count: > 0 }:
+                            <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.TrackSort" @bind:after="ViewChanged">
+                                <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
+                                <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
+                                <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
+                                <option value="@SearchSort.ArtistAsc">@Loc["sort.artistAsc"]</option>
+                                <option value="@SearchSort.AlbumAsc">@Loc["sort.albumAsc"]</option>
+                                <option value="@SearchSort.DurationAsc">@Loc["sort.durationAsc"]</option>
+                                <option value="@SearchSort.DurationDesc">@Loc["sort.durationDesc"]</option>
+                                <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
+                                <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
+                            </select>
+                            @(SelectTools(null, State.Tracks.Select(t => t.Id).ToList()))
+                            break;
+                        case SearchTab.Artists when State.Artists is { Count: > 0 }:
+                            <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.ArtistSort" @bind:after="ViewChanged">
+                                <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
+                                <option value="@SearchSort.TitleAsc">@Loc["sort.nameAsc"]</option>
+                                <option value="@SearchSort.TitleDesc">@Loc["sort.nameDesc"]</option>
+                                <option value="@SearchSort.CountDesc">@Loc["sort.albumsDesc"]</option>
+                                <option value="@SearchSort.CountAsc">@Loc["sort.albumsAsc"]</option>
+                            </select>
+                            break;
+                    }
+                </div>
+            </div>
+
+            @if (State.Pending > 0)
+            {
+                <p class="search-status" role="status">@Loc["search.searching"]</p>
+            }
+
+            @switch (State.Tab)
+            {
+                case SearchTab.Albums:
+                    @if (State.AlbumsFailed)
+                    {
+                        <p class="search-status" role="status">@Loc["search.failed.albums"]</p>
+                    }
+                    else if (State.Albums is { } albums)
+                    {
+                        var shown = ShownAlbums();
+                        @if (albums.Count == 0)
+                        {
+                            <p class="search-status" role="status">@Loc["search.noAlbums"]</p>
+                        }
+                        else if (shown.Count == 0)
+                        {
+                            <p class="search-status" role="status">@Loc["search.noMatch"]</p>
+                        }
+                        else
+                        {
+                            <div class="alb-grid">
+                                @foreach (var album in shown)
+                                {
+                                    @(AlbumCard(album, AlbumHref(album.Id)))
+                                }
+                            </div>
+                        }
+                    }
+                    break;
+
+                case SearchTab.Tracks:
+                    @if (State.TracksFailed)
+                    {
+                        <p class="search-status" role="status">@Loc["search.failed.tracks"]</p>
+                    }
+                    else if (State.Tracks is { Count: 0 })
+                    {
+                        <p class="search-status" role="status">@Loc["search.noTracks"]</p>
+                    }
+                    else if (State.Tracks is { } tracks)
+                    {
+                        <div class="row-list">
+                            @foreach (var track in SearchSorter.SortTracks(tracks, State.TrackSort))
+                            {
+                                @(TrackRow(track))
                             }
                         </div>
                     }
-                }
-                break;
+                    break;
 
-            case SearchTab.Tracks:
-                @if (State.TracksFailed)
-                {
-                    <p class="search-status" role="status">@Loc["search.failed.tracks"]</p>
-                }
-                else if (State.Tracks is { Count: 0 })
-                {
-                    <p class="search-status" role="status">@Loc["search.noTracks"]</p>
-                }
-                else if (State.Tracks is { } tracks)
-                {
-                    <div class="row-list">
-                        @foreach (var track in SearchSorter.SortTracks(tracks, State.TrackSort))
-                        {
-                            @(TrackRow(track))
-                        }
-                    </div>
-                }
-                break;
+                case SearchTab.Artists:
+                    @if (State.ArtistsFailed)
+                    {
+                        <p class="search-status" role="status">@Loc["search.failed.artists"]</p>
+                    }
+                    else if (State.Artists is { Count: 0 })
+                    {
+                        <p class="search-status" role="status">@Loc["search.noArtists"]</p>
+                    }
+                    else if (State.Artists is { } artists)
+                    {
+                        <div class="rech-artistes liste">
+                            @foreach (var artist in SearchSorter.SortArtists(artists, State.ArtistSort))
+                            {
+                                @(ArtistLink(artist))
+                            }
+                        </div>
+                    }
+                    break;
 
-            case SearchTab.Artists:
-                @if (State.ArtistsFailed)
-                {
-                    <p class="search-status" role="status">@Loc["search.failed.artists"]</p>
-                }
-                else if (State.Artists is { Count: 0 })
-                {
-                    <p class="search-status" role="status">@Loc["search.noArtists"]</p>
-                }
-                else if (State.Artists is { } artists)
-                {
-                    <div class="rech-artistes liste">
-                        @foreach (var artist in SearchSorter.SortArtists(artists, State.ArtistSort))
-                        {
-                            @(ArtistLink(artist))
-                        }
-                    </div>
-                }
-                break;
-
-            default:
-                @* Tout : artistes, albums, pistes, dans l'ordre de pertinence ; une section vide
-                   n'apparaît pas, une requête en échec garde la sienne pour le dire. *@
-                @if (State.ArtistsFailed || State.Artists is { Count: > 0 })
-                {
-                    <section class="rech-section" aria-labelledby="rech-t-artistes">
-                        @(SectionHead("rech-t-artistes", Loc["search.artists"], SearchTab.Artists, State.Artists?.Count ?? 0, State.ArtistsFailed))
-                        @if (State.ArtistsFailed)
-                        {
-                            <p class="search-status" role="status">@Loc["search.failed.artists"]</p>
-                        }
-                        else
-                        {
-                            <div class="rech-artistes cartes">
-                                @foreach (var artist in State.Artists!.Take(AllArtists))
-                                {
-                                    @(ArtistLink(artist))
-                                }
-                            </div>
-                        }
-                    </section>
-                }
-                @if (State.AlbumsFailed || State.Albums is { Count: > 0 })
-                {
-                    <section class="rech-section" aria-labelledby="rech-t-albums">
-                        @(SectionHead("rech-t-albums", Loc["search.albums"], SearchTab.Albums, State.Albums?.Count ?? 0, State.AlbumsFailed))
-                        @if (State.AlbumsFailed)
-                        {
-                            <p class="search-status" role="status">@Loc["search.failed.albums"]</p>
-                        }
-                        else
-                        {
-                            <div class="rech-rangee">
-                                @foreach (var album in State.Albums!.Take(AllAlbums))
-                                {
-                                    @(AlbumCard(album))
-                                }
-                            </div>
-                        }
-                    </section>
-                }
-                @if (State.TracksFailed || State.Tracks is { Count: > 0 })
-                {
-                    <section class="rech-section" aria-labelledby="rech-t-pistes">
-                        @(SectionHead("rech-t-pistes", Loc["search.tracks"], SearchTab.Tracks, State.Tracks?.Count ?? 0, State.TracksFailed))
-                        @if (State.TracksFailed)
-                        {
-                            <p class="search-status" role="status">@Loc["search.failed.tracks"]</p>
-                        }
-                        else
-                        {
-                            <div class="row-list">
-                                @foreach (var track in State.Tracks!.Take(AllTracks))
-                                {
-                                    @(TrackRow(track))
-                                }
-                            </div>
-                        }
-                    </section>
-                }
-                @if (NothingFound)
-                {
-                    <p class="search-status" role="status">@Loc.T("search.nothing", State.Searched)</p>
-                }
-                break;
+                default:
+                    @* Tout : artistes, albums, pistes, dans l'ordre de pertinence ; une section
+                       vide n'apparaît pas, une requête en échec garde la sienne pour le dire. *@
+                    @if (State.ArtistsFailed || State.Artists is { Count: > 0 })
+                    {
+                        <section class="rech-section" aria-labelledby="rech-t-artistes">
+                            @(SectionHead("rech-t-artistes", Loc["search.artists"], SearchTab.Artists, State.Artists?.Count ?? 0, State.ArtistsFailed))
+                            @if (State.ArtistsFailed)
+                            {
+                                <p class="search-status" role="status">@Loc["search.failed.artists"]</p>
+                            }
+                            else
+                            {
+                                <div class="rech-artistes cartes">
+                                    @foreach (var artist in State.Artists!.Take(AllArtists))
+                                    {
+                                        @(ArtistLink(artist))
+                                    }
+                                </div>
+                            }
+                        </section>
+                    }
+                    @if (State.AlbumsFailed || State.Albums is { Count: > 0 })
+                    {
+                        <section class="rech-section" aria-labelledby="rech-t-albums">
+                            @(SectionHead("rech-t-albums", Loc["search.albums"], SearchTab.Albums, State.Albums?.Count ?? 0, State.AlbumsFailed))
+                            @if (State.AlbumsFailed)
+                            {
+                                <p class="search-status" role="status">@Loc["search.failed.albums"]</p>
+                            }
+                            else
+                            {
+                                <div class="rech-rangee">
+                                    @foreach (var album in State.Albums!.Take(AllAlbums))
+                                    {
+                                        @(AlbumCard(album, AlbumHref(album.Id)))
+                                    }
+                                </div>
+                            }
+                        </section>
+                    }
+                    @if (State.TracksFailed || State.Tracks is { Count: > 0 })
+                    {
+                        <section class="rech-section" aria-labelledby="rech-t-pistes">
+                            @(SectionHead("rech-t-pistes", Loc["search.tracks"], SearchTab.Tracks, State.Tracks?.Count ?? 0, State.TracksFailed))
+                            @if (State.TracksFailed)
+                            {
+                                <p class="search-status" role="status">@Loc["search.failed.tracks"]</p>
+                            }
+                            else
+                            {
+                                <div class="row-list">
+                                    @foreach (var track in State.Tracks!.Take(AllTracks))
+                                    {
+                                        @(TrackRow(track))
+                                    }
+                                </div>
+                            }
+                        </section>
+                    }
+                    @if (NothingFound)
+                    {
+                        <p class="search-status" role="status">@Loc.T("search.nothing", State.Searched)</p>
+                    }
+                    break;
+            }
         }
     }
 
@@ -340,6 +449,10 @@
     // Le message d'ajout reste assez longtemps pour toucher « Voir la file ».
     private const int ToastMilliseconds = 5000;
 
+    // « Télécharger les N manquantes » : fiches des sorties incomplètes demandées en même temps, au
+    // plus autant à la fois.
+    private const int SheetConcurrency = 4;
+
     private static readonly (SearchTab Tab, string Key)[] Tabs =
     {
         (SearchTab.All, "search.all"),
@@ -348,7 +461,14 @@
         (SearchTab.Artists, "search.artists"),
     };
 
+    private static readonly (ReleaseFilter Filter, string Key)[] ReleaseTabs =
+    {
+        (ReleaseFilter.Albums, "search.type.albums"),
+        (ReleaseFilter.EpSingles, "search.type.epSingles"),
+    };
+
     [Parameter] public string? AlbumId { get; set; }
+    [Parameter] public int? ArtistId { get; set; }
 
     private ElementReference _field;
     private string _me = "";
@@ -360,6 +480,13 @@
     private string? _openAlbum;
     private bool _panelOpenedHere;
     private string? _focusId;
+
+    // Page d'artiste : ouverte depuis les résultats (le retour revient en arrière dans
+    // l'historique), numéro de son dernier chargement, « Télécharger les N manquantes » en cours.
+    private int? _openArtist;
+    private bool _artistOpenedHere;
+    private int _artistGen;
+    private bool _bulkBusy;
 
     // Défilement à poser après le prochain rendu (nouvelle recherche, autre onglet).
     private double? _scrollTo;
@@ -397,14 +524,35 @@
         UpdateAmbiance();
     }
 
-    // Même composant pour les résultats et l'album ouvert : la page reste en place quand le
-    // panneau s'ouvre ou se ferme. À la fermeture, le focus revient à la carte de l'album.
+    // Même composant pour les résultats, l'artiste et l'album ouvert : la page reste en place quand
+    // le panneau s'ouvre ou se ferme. À la fermeture, le focus revient à la carte de l'album ; au
+    // retour d'un artiste, les résultats reprennent leur défilement et le focus revient à son lien.
     protected override void OnParametersSet()
     {
-        if (AlbumId == _openAlbum) return;
-        if (_openAlbum != null && AlbumId == null) _focusId = "ra-" + _openAlbum;
-        else if (_openAlbum == null && AlbumId != null) _panelOpenedHere = _loggedIn && _rendered;
-        _openAlbum = AlbumId;
+        if (ArtistId != _openArtist)
+        {
+            if (ArtistId is { } id)
+            {
+                if (_openArtist == null) _artistOpenedHere = _loggedIn && _rendered;
+                _scrollTo = 0;
+                if (_loggedIn) _ = LoadArtist(id);
+            }
+            else
+            {
+                _artistOpenedHere = false;
+                _scrollTo = State.ResultsScroll;
+                _focusId = "rar-" + _openArtist;
+            }
+            _openArtist = ArtistId;
+            UpdateAmbiance();
+        }
+
+        if (AlbumId != _openAlbum)
+        {
+            if (_openAlbum != null && AlbumId == null) _focusId = "ra-" + _openAlbum;
+            else if (_openAlbum == null && AlbumId != null) _panelOpenedHere = _loggedIn && _rendered;
+            _openAlbum = AlbumId;
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -451,7 +599,7 @@
         // lien du Téléchargement. Ce n'est pas une recherche : il n'entre pas dans les récentes.
         if (DownloadService.TryParseQobuzUrl(query, out var canonical, out var kind, out var refId))
         {
-            OpenLink(canonical, kind, refId);
+            await OpenLink(canonical, kind, refId);
             return;
         }
 
@@ -493,12 +641,19 @@
         StateHasChanged();
     }
 
-    private void OpenLink(string canonical, string kind, string refId)
+    private async Task OpenLink(string canonical, string kind, string refId)
     {
         if (kind == "album")
         {
             State.Query = "";
             Nav.NavigateTo(AlbumHref(refId));
+            return;
+        }
+        if (kind == "artist" && int.TryParse(refId, NumberStyles.None, CultureInfo.InvariantCulture, out var artistId))
+        {
+            State.Query = "";
+            if (State.Searched != null) await SaveResultsScroll(); else State.ResultsScroll = 0;
+            Nav.NavigateTo(ArtistHref(artistId));
             return;
         }
 
@@ -576,7 +731,11 @@
     private void UpdateAmbiance()
     {
         IEnumerable<string?> covers;
-        if (State.Searched == null)
+        if (ArtistId != null)
+        {
+            covers = ArtistShownAlbums().Select(a => (string?)a.Image?.Thumbnail);
+        }
+        else if (State.Searched == null)
         {
             covers = RecentAlbums().Select(e => e.Image);
         }
@@ -602,7 +761,8 @@
 
     // L'album tel que la carte cliquée le connaît : l'en-tête du panneau s'affiche sans attendre.
     private QobuzAlbum? PreviewFor(string id) =>
-        State.Albums?.FirstOrDefault(a => a.Id == id)
+        (ArtistId != null ? State.Artist?.Albums?.Items.FirstOrDefault(a => a.Id == id) : null)
+        ?? State.Albums?.FirstOrDefault(a => a.Id == id)
         ?? State.Tracks?.Select(t => t.Album).FirstOrDefault(a => a?.Id == id);
 
     // Croix, Échap, clic à côté. Ouvert depuis cette page : retour arrière, pour que l'historique
@@ -616,8 +776,234 @@
             catch (JSDisconnectedException) { }
             return;
         }
-        Nav.NavigateTo("/", replace: true);
+        Nav.NavigateTo(ArtistId is { } artistId ? ArtistHref(artistId) : "/", replace: true);
     }
+
+    // ─── Page d'artiste ───
+
+    private static string ArtistHref(int id) =>
+        "/recherche/artiste/" + id.ToString(CultureInfo.InvariantCulture);
+
+    private static string ArtistAlbumHref(int artistId, string albumId) =>
+        ArtistHref(artistId) + "/album/" + Uri.EscapeDataString(albumId);
+
+    // Le défilement des résultats est noté avant de les quitter : la page de l'artiste les
+    // remplace, et le retour les retrouve à la même hauteur.
+    private async Task OpenArtist(int id)
+    {
+        await SaveResultsScroll();
+        Nav.NavigateTo(ArtistHref(id));
+    }
+
+    private async Task SaveResultsScroll()
+    {
+        try { State.ResultsScroll = await JS.InvokeAsync<double>("qbdlxMainScroll"); }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    // « Résultats pour « … » » : ouverte depuis les résultats, la page revient en arrière, pour que
+    // l'historique ne la garde pas ; arrivée directement à son adresse, elle mène à la Recherche.
+    private async Task LeaveArtist()
+    {
+        if (_artistOpenedHere)
+        {
+            _artistOpenedHere = false;
+            try { await JS.InvokeVoidAsync("history.back"); }
+            catch (JSDisconnectedException) { }
+            return;
+        }
+        Nav.NavigateTo("/");
+    }
+
+    // Toute la discographie, une seule fois par artiste : revenir d'un album ouvert depuis la page,
+    // ou des résultats, ne la redemande pas. Un échec se retente depuis la page.
+    private async Task LoadArtist(int id)
+    {
+        if (State.ArtistId == id && State.Artist != null) return;
+        var gen = ++_artistGen;
+        if (State.ArtistId != id) State.ArtistType = ReleaseFilter.Albums;
+        State.ArtistId = id;
+        State.Artist = null;
+        State.ArtistFailed = false;
+
+        QobuzArtist? artist = null;
+        try { artist = await Api.GetArtistFullAsync(id.ToString(CultureInfo.InvariantCulture)); }
+        catch (Exception) { /* signalé sur la page */ }
+
+        if (gen != _artistGen || State.ArtistId != id) return;
+        if (artist == null)
+        {
+            State.ArtistFailed = true;
+        }
+        else
+        {
+            // Une sortie présente sur deux pages de la discographie ne compte qu'une fois.
+            if (artist.Albums != null) artist.Albums.Items = artist.Albums.Items.DistinctBy(a => a.Id).ToList();
+            State.Artist = artist;
+        }
+        UpdateAmbiance();
+        StateHasChanged();
+    }
+
+    // Une sortie de la discographie et ce que le compte en a : bibliothèque, file, et refus
+    // annoncé de la file (non disponible en streaming, vérification active).
+    private sealed record ReleaseState(QobuzAlbum Album, LibraryEntry? Entry, bool Queued,
+        bool Unavailable)
+    {
+        public bool Complete => Entry?.IsComplete == true;
+
+        /// <summary>Comptée dans « Télécharger les N manquantes » : ni complète, ni dans la file,
+        /// ni refusée par la file.</summary>
+        public bool Missing => !Complete && !Queued && !Unavailable;
+    }
+
+    private List<ReleaseState> Discography(QobuzArtist artist)
+    {
+        var check = Guard.Settings.StreamableCheck;
+        return (artist.Albums?.Items ?? new())
+            .Select(a => new ReleaseState(a, Library.FindAlbum(_me, a.Id), Download.IsQueued(_me, AlbumUrl(a.Id)),
+                check && !a.Streamable))
+            .ToList();
+    }
+
+    // Discographie affichée : type choisi (s'il est proposé), téléchargés masqués, puis le tri.
+    private List<QobuzAlbum> ArtistShownAlbums()
+    {
+        if (ArtistId == null || State.ArtistId != ArtistId || State.Artist?.Albums?.Items is not { } items)
+            return new();
+        IEnumerable<QobuzAlbum> albums = items;
+        if (ReleaseTypes.CanSplit(items)) albums = ReleaseTypes.Filter(albums, State.ArtistType);
+        if (State.HideDownloaded) albums = albums.Where(a => Library.FindAlbum(_me, a.Id)?.IsComplete != true);
+        return SearchSorter.SortAlbums(albums, State.ArtistAlbumSort).ToList();
+    }
+
+    // « 24 sorties · 3 téléchargées, 1 incomplète »
+    private string ArtistStats(List<ReleaseState> releases)
+    {
+        var text = Loc.P("search.artist.releases", releases.Count);
+        var parts = new List<string>();
+        var done = releases.Count(r => r.Complete);
+        var incomplete = releases.Count(r => r.Entry?.IsIncomplete == true);
+        if (done > 0) parts.Add(Loc.P("search.artist.downloaded", done));
+        if (incomplete > 0) parts.Add(Loc.P("search.artist.incomplete", incomplete));
+        return parts.Count == 0 ? text : $"{text} · {string.Join(", ", parts)}";
+    }
+
+    private void SetArtistType(ReleaseFilter filter)
+    {
+        State.ArtistType = filter;
+        ViewChanged();
+    }
+
+    private void ToggleHideDownloaded()
+    {
+        State.HideDownloaded = !State.HideDownloaded;
+        ViewChanged();
+    }
+
+    // L'action principale de l'en-tête, puis ce qu'elle devient une fois faite : les sorties
+    // ajoutées restent comptées tant qu'elles sont dans la file.
+    private RenderFragment ArtistAction(int artistId, List<ReleaseState> releases)
+    {
+        var missing = releases.Count(r => r.Missing);
+        var queued = releases.Count(r => r.Queued);
+        if (Download.IsQueued(_me, ArtistUrl(artistId))) return Done(Loc["search.artist.discographyQueued"]);
+        if (missing > 0)
+        {
+            return @<button type="button" class="btn btn-primary" disabled="@_bulkBusy" @onclick="DownloadMissing">
+                <NavIcon Name="download" />
+                <span>@(_bulkBusy ? Loc["search.artist.preparing"] : Loc.P("search.artist.downloadMissing", missing))</span>
+            </button>;
+        }
+        if (queued > 0) return Done(Loc.P("search.artist.inQueue", queued));
+        if (releases.Any(r => r.Complete)) return Done(Loc["search.artist.allDone"]);
+        return _ => { };
+    }
+
+    private RenderFragment Done(string text) =>
+        @<span class="btn btn-secondary rech-fait" role="status"><NavIcon Name="check" /><span>@text</span></span>;
+
+    // Toute la discographie, quels que soient le type affiché et le filtre : un élément de file par
+    // sortie, dans l'ordre de l'affichage, puis le reste dans le même tri. D'une sortie incomplète,
+    // seules les pistes manquantes partent : sa fiche est demandée pour les connaître ; si elle ne
+    // vient pas, les autres sorties partent quand même et le message le dit.
+    private async Task DownloadMissing()
+    {
+        if (_bulkBusy || ArtistId is not { } artistId || State.ArtistId != artistId || State.Artist is not { } artist)
+            return;
+        _bulkBusy = true;
+        try
+        {
+            var byId = Discography(artist).ToDictionary(r => r.Album.Id);
+            var missing = ArtistShownAlbums()
+                .Concat(SearchSorter.SortAlbums(artist.Albums?.Items ?? new(), State.ArtistAlbumSort))
+                .Select(a => a.Id)
+                .Distinct()
+                .Select(id => byId[id])
+                .Where(r => r.Missing)
+                .ToList();
+
+            using var gate = new SemaphoreSlim(SheetConcurrency);
+            var sheets = (await Task.WhenAll(missing.Where(r => r.Entry != null).Select(async r =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    return (r.Album.Id, Sheet: (QobuzAlbum?)await Api.GetAlbumFullAsync(r.Album.Id));
+                }
+                catch (Exception) { return (r.Album.Id, Sheet: (QobuzAlbum?)null); }
+                finally { gate.Release(); }
+            }))).ToDictionary(x => x.Id, x => x.Sheet);
+
+            var requests = new List<QueueRequest>();
+            var failed = 0;
+            foreach (var r in missing)
+            {
+                if (r.Entry == null)
+                {
+                    requests.Add(AlbumRequest(r.Album));
+                    continue;
+                }
+                if (sheets.GetValueOrDefault(r.Album.Id)?.Tracks?.Items is not { Count: > 0 } tracks)
+                {
+                    failed++;
+                    continue;
+                }
+                var have = r.Entry.TrackIds.ToHashSet();
+                var lacking = tracks.Where(t => !have.Contains(t.Id)).Select(t => t.Id).ToList();
+                if (lacking.Count == 0) continue;
+                var whole = lacking.Count == tracks.Count;
+                requests.Add(AlbumRequest(r.Album) with
+                {
+                    TrackIds = whole ? null : lacking,
+                    TrackTotal = whole ? 0 : tracks.Count,
+                    AlbumTrackCount = tracks.Count
+                });
+            }
+
+            var (added, requeued, duplicates, _) = requests.Count > 0
+                ? Download.EnqueueMany(_me, requests)
+                : (0, 0, 0, 0);
+            var queued = added + requeued;
+            var parts = new List<string>();
+            if (queued > 0) parts.Add(Loc.P("search.artist.added", queued));
+            else if (duplicates > 0) parts.Add(Loc["queue.alreadyQueued"]);
+            if (failed > 0) parts.Add(Loc.P("search.artist.sheetsFailed", failed));
+            if (parts.Count > 0)
+            {
+                ShowToast(string.Join(" · ", parts), isError: queued == 0 && duplicates == 0,
+                    link: queued > 0 || duplicates > 0);
+            }
+        }
+        finally
+        {
+            _bulkBusy = false;
+        }
+    }
+
+    private static string Initial(string? name) =>
+        string.IsNullOrEmpty(name) ? "?" : name[..1].ToUpperInvariant();
 
     // ─── Modèles de rendu ───
 
@@ -633,13 +1019,29 @@
             }
         </div>;
 
-    private RenderFragment AlbumCard(QobuzAlbum album)
+    private RenderFragment AlbumCard(QobuzAlbum album, string href, bool showArtist = true)
     {
         var id = album.Id;
-        return @<SearchAlbumCard @key="id" Album="album" Href="@AlbumHref(id)" ShowArtist="true"
+        return @<SearchAlbumCard @key="id" Album="album" Href="@href" ShowArtist="showArtist"
                                  Selecting="_selecting" Selected="_selectedAlbums.Contains(id)"
                                  OnToggle="() => ToggleAlbum(id)" OnDownload="() => QueueAlbum(album)" />;
     }
+
+    // Options de tri d'une liste d'albums : onglet Albums et page d'artiste.
+    private RenderFragment AlbumSortOptions =>
+        @<text>
+            <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
+            <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
+            <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
+            <option value="@SearchSort.ArtistAsc">@Loc["sort.artistAsc"]</option>
+            <option value="@SearchSort.ArtistDesc">@Loc["sort.artistDesc"]</option>
+            <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
+            <option value="@SearchSort.DateAsc">@Loc["sort.dateAsc"]</option>
+            <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
+            <option value="@SearchSort.CountDesc">@Loc["sort.tracksDesc"]</option>
+            <option value="@SearchSort.CountAsc">@Loc["sort.tracksAsc"]</option>
+            <option value="@SearchSort.LabelAsc">@Loc["sort.labelAsc"]</option>
+        </text>;
 
     // Piste : vignette, titre, artiste et album, durée, puis l'état. Une piste n'a pas de panneau :
     // déjà téléchargée, elle garde son bouton pour être retéléchargée.
@@ -699,14 +1101,17 @@
     {
         var id = artist.Id;
         var done = Download.IsDone(_me, ArtistUrl(id));
-        return @<a class="rech-artiste" href="@($"/recherche/artiste/{id}")" id="rar-@id" @key="id">
+        // Le lien garde son adresse (nouvel onglet, lecteurs d'écran) ; le clic passe par
+        // OpenArtist, qui note d'abord le défilement des résultats.
+        return @<a class="rech-artiste" href="@ArtistHref(id)" id="rar-@id" @key="id"
+                   @onclick="() => OpenArtist(id)" @onclick:preventDefault>
             @if (!string.IsNullOrEmpty(artist.Picture))
             {
                 <img src="@artist.Picture" alt="" class="artist-avatar" width="92" height="92" loading="lazy" decoding="async" />
             }
             else
             {
-                <span class="artist-avatar artist-avatar-placeholder" aria-hidden="true">@(artist.Name?.Length > 0 ? artist.Name[0].ToString().ToUpper() : "?")</span>
+                <span class="artist-avatar artist-avatar-placeholder" aria-hidden="true">@Initial(artist.Name)</span>
             }
             <span class="rech-artiste-texte">
                 <span class="rt">@artist.Name</span>
@@ -762,13 +1167,14 @@
         if (ownerId == null || ownerId == _me) InvokeAsync(StateHasChanged);
     }
 
-    // « 3 sur 12 », « Téléchargé » et les derniers albums obtenus viennent de la bibliothèque.
+    // « 3 sur 12 », « Téléchargé », les derniers albums obtenus et les chiffres d'un artiste
+    // viennent de la bibliothèque. Les téléchargés masqués peuvent changer le mur du fond.
     private void OnLibraryChanged(string ownerId)
     {
         if (ownerId != _me) return;
         InvokeAsync(() =>
         {
-            if (State.Searched == null) UpdateAmbiance();
+            if (State.Searched == null || ArtistId != null) UpdateAmbiance();
             StateHasChanged();
         });
     }
@@ -901,6 +1307,7 @@
                     albumIds.Add(id);
         }
 
+        if (ArtistId != null) AddAlbums(ArtistShownAlbums().Select(a => a.Id));
         if (State.Albums != null)
         {
             AddAlbums(ShownAlbums().Select(a => a.Id));
@@ -919,7 +1326,7 @@
         // identifiant sélectionné lors d'une recherche précédente n'est plus dans les listes : on
         // l'enfile alors sur sa seule URL, plutôt que de le perdre en route.
         var albumById = new Dictionary<string, QobuzAlbum>();
-        foreach (var a in State.Albums ?? new())
+        foreach (var a in (State.Artist?.Albums?.Items ?? new()).Concat(State.Albums ?? new()))
             albumById[a.Id] = a;
 
         var trackById = new Dictionary<int, QobuzTrack>();

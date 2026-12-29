@@ -51,6 +51,19 @@ public class QobuzArtist
     [JsonProperty("picture")] public string? Picture { get; set; }
     [JsonProperty("albums_count")] public int AlbumsCount { get; set; }
     [JsonProperty("albums")] public QobuzItemList<QobuzAlbum>? Albums { get; set; }
+
+    // Photo de la fiche d'artiste : un objet de tailles plutôt que « picture ». Gardée telle
+    // quelle : une forme inattendue laisse la photo vide sans faire échouer la lecture de la fiche.
+    [JsonProperty("image")] public JToken? ImageData { get; set; }
+
+    /// <summary>Photo de l'artiste : celle de la recherche, sinon la grande taille de sa
+    /// fiche.</summary>
+    [JsonIgnore]
+    public string? PhotoUrl =>
+        !string.IsNullOrEmpty(Picture) ? Picture
+        : (ImageData as JObject)?["large"] is JValue { Value: string large } && large.Length > 0
+            ? large
+            : null;
 }
 
 public class QobuzItemList<T>

@@ -28,9 +28,10 @@ Application web auto-hébergée pour télécharger de la musique en haute qualit
   les autres
 - **Interface bilingue** — Français et anglais, au choix de chaque utilisateur ; la langue du
   navigateur s'applique tant qu'aucun choix n'est fait
-- **Recherche** — Recherche d'albums, de pistes ou d'artistes sur Qobuz directement depuis
-  l'interface, avec tri par titre, artiste, date de sortie, qualité ou nombre de pistes ; la liste
-  des pistes d'un album s'ouvre depuis sa carte, pour ne télécharger que les pistes cochées
+- **Recherche** — Recherche sur Qobuz depuis l'interface, avec des résultats en onglets Tout,
+  Albums, Pistes et Artistes, tri par titre, artiste, date de sortie, qualité ou nombre de pistes,
+  et recherches récentes ; un album s'ouvre pour ne télécharger que les pistes cochées, et la page
+  d'un artiste télécharge d'un clic toutes les sorties manquantes
 - **Bibliothèque** — Les albums et playlists téléchargés par chaque utilisateur, avec les pistes
   obtenues (« 3 sur 12 ») ; un album s'ouvre pour télécharger les pistes qui manquent
 - **Téléchargements en lot** — Collez plusieurs URL et téléchargez-les toutes d'un coup
@@ -365,11 +366,13 @@ QBDL.Web/
 ├── Pages/
 │   ├── Login.razor          # Connexion du compte Qobuz (administrateurs)
 │   ├── Downloader.razor     # File d'attente, progression et journal
-│   ├── Search.razor         # Recherche d'albums, de pistes, d'artistes (page d'accueil)
+│   ├── Search.razor         # Recherche, page d'artiste et album ouvert (page d'accueil)
 │   ├── Settings.razor       # Réglages par utilisateur, compte Qobuz partagé, son mot de passe
 │   └── Users.razor          # Ancienne adresse /users, mène à Paramètres → Utilisateurs
 ├── Shared/
+│   ├── AlbumPanel.razor     # Panneau d'album ouvert, commun à la Bibliothèque et à la Recherche
 │   ├── MainLayout.razor     # Barre latérale, écrans de connexion et de premier lancement
+│   ├── SearchAlbumCard.razor # Carte d'album des résultats et des pages d'artiste
 │   └── UsersSection.razor   # Gestion des comptes, dans les Paramètres (administrateurs)
 ├── Models/
 │   ├── AppSettings.cs       # Compte Qobuz partagé

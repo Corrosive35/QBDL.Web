@@ -24,9 +24,10 @@ A self-hosted web application for downloading high-quality music from Qobuz. Bui
   has their own download folder, quality, templates, tagging options, language and download queue
 - **Parallel downloads** — Every user downloads at the same time, without waiting for the others
 - **Bilingual UI** — French and English, chosen per user, browser language used until a choice is made
-- **Search** — Search Qobuz by albums, tracks, or artists directly from the UI, with sorting by
-  title, artist, release date, quality or track count; an album's track list opens from its card,
-  to download only the tracks you check
+- **Search** — Search Qobuz from the UI, with results in All, Albums, Tracks and Artists tabs,
+  sorting by title, artist, release date, quality or track count, and recent searches; an album
+  opens to download only the tracks you check, and an artist page downloads every missing release
+  in one click
 - **Library** — The albums and playlists each user has downloaded, with the tracks obtained
   ("3 of 12"); an album opens to download its missing tracks
 - **Batch downloads** — Paste multiple URLs and download them all at once
@@ -343,11 +344,13 @@ QBDL.Web/
 ├── Pages/
 │   ├── Login.razor          # Qobuz account connection (administrators)
 │   ├── Downloader.razor     # Download queue, progress and log
-│   ├── Search.razor         # Search albums, tracks, artists (home page)
+│   ├── Search.razor         # Search, artist page and open album (home page)
 │   ├── Settings.razor       # Per-user settings, shared Qobuz account, own password
 │   └── Users.razor          # Former /users address, leads to Settings → Users
 ├── Shared/
+│   ├── AlbumPanel.razor     # Open album panel, shared by Library and Search
 │   ├── MainLayout.razor     # Sidebar, sign-in and first-run screens
+│   ├── SearchAlbumCard.razor # Album card of Search results and artist pages
 │   └── UsersSection.razor   # Account management, in Settings (administrators)
 ├── Models/
 │   ├── AppSettings.cs       # Shared Qobuz account

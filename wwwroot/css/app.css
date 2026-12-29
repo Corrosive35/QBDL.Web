@@ -1197,6 +1197,102 @@ select {
     .main-content:has(.rech) { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
 }
 
+/* Page d'un artiste : retour, en-tête (photo, nom, chiffres, actions), filtres, discographie. */
+.rech-retour {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: var(--t2-cible);
+    margin-left: -8px;
+    padding: 0 12px 0 8px;
+    border: none;
+    border-radius: var(--t2-rayon-pilule);
+    background: none;
+    color: var(--t2-texte-2);
+    font: 500 calc(15px * var(--t2-facteur)) var(--t2-texte-police);
+    cursor: pointer;
+}
+
+.rech-retour .nav-icon { flex: none; width: 18px; height: 18px; }
+.rech-retour span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (hover: hover) {
+    .rech-retour:hover { color: var(--t2-texte); }
+}
+
+/* Photo à gauche, sur la hauteur du nom, des chiffres et des actions. */
+.rech-artiste-tete {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 32px;
+    margin: 14px 0 36px;
+}
+
+.rech-artiste-tete > .artist-avatar {
+    grid-row: 1 / span 3;
+    width: 176px;
+    height: 176px;
+    font-size: calc(64px * var(--t2-facteur));
+}
+
+.rech-artiste-infos { grid-column: 2; align-self: end; min-width: 0; }
+
+.rech-artiste-nom {
+    font: 600 calc(46px * var(--t2-facteur))/1.05 var(--t2-titre);
+    letter-spacing: -.02em;
+    overflow-wrap: anywhere;
+}
+
+.rech-artiste-stats {
+    margin-top: 10px;
+    font-size: calc(17px * var(--t2-facteur));
+    color: var(--t2-texte-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.rech-artiste-infos .search-status { padding: 10px 0 0; }
+
+.rech-artiste-actions {
+    grid-column: 2;
+    align-self: start;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 22px;
+}
+
+.rech-artiste-actions .btn { min-height: 52px; padding: 10px 24px; }
+.rech-artiste-actions .btn.on { background: var(--t2-action); color: var(--t2-action-texte); box-shadow: none; }
+
+/* « 21 sorties dans la file », « Tout est téléchargé » : un constat, pas un bouton. */
+.rech-artiste-actions .rech-fait { cursor: default; }
+
+@media (hover: hover) {
+    .rech-artiste-actions .btn-secondary.rech-fait:hover { background: var(--t2-verre); }
+}
+
+.rech-artiste-mention {
+    grid-column: 2;
+    align-self: start;
+    margin-top: 12px;
+    font-size: var(--t2-taille-2);
+    color: var(--t2-texte-2);
+}
+
+/* Filtres : types à gauche, « Masquer les téléchargés » et le tri à droite. */
+.rech-artiste-barre {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    margin-bottom: 28px;
+}
+
+.rech-artiste-barre .biblio-capsule { min-height: var(--t2-cible); }
+
 @media (max-width: 768px) {
     /* Onglets sur une ligne qui défile si elle déborde, sans barre visible ; marge négative
        compensée pour que le contour de focus ne soit pas rogné. */
@@ -1229,6 +1325,86 @@ select {
 
     .rech-rangee::-webkit-scrollbar { display: none; }
     .rech-rangee > * { flex: 0 0 calc(132px * var(--t2-facteur)); scroll-snap-align: start; }
+
+    /* Page d'artiste : photo plus petite à côté du nom ; actions et mention sur toute la
+       largeur. */
+    .rech-artiste-tete { column-gap: 18px; margin: 8px 0 22px; }
+
+    .rech-artiste-tete > .artist-avatar {
+        grid-row: 1;
+        width: 96px;
+        height: 96px;
+        font-size: calc(36px * var(--t2-facteur));
+    }
+
+    .rech-artiste-infos { align-self: center; }
+    .rech-artiste-nom { font-size: calc(30px * var(--t2-facteur)); }
+    .rech-artiste-stats { margin-top: 6px; font-size: var(--t2-taille-2); }
+    .rech-artiste-actions,
+    .rech-artiste-mention { grid-column: 1 / -1; }
+    .rech-artiste-actions { margin-top: 18px; gap: 10px; }
+    .rech-artiste-actions .btn { flex: 1 1 auto; min-height: var(--t2-cible); }
+    .rech-artiste-actions .btn:first-child { flex-basis: 100%; }
+
+    /* Filtres sur une ligne qui défile, de bord à bord. */
+    .rech-artiste-barre {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        margin: 0 -14px 14px;
+        padding: 4px 14px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+
+    .rech-artiste-barre::-webkit-scrollbar { display: none; }
+    .rech-artiste-barre > * { flex: none; flex-wrap: nowrap; }
+    .rech-artiste-barre .rech-outils { width: auto; }
+    .rech-artiste-barre .sort-select { flex: none; width: auto; }
+
+    /* Discographie en lignes : pochette | titre, année et qualité | état. Le pied de la carte se
+       fond dans la ligne (display: contents) ; la qualité se place sous la méta, sur la zone du
+       lien, sans intercepter le toucher. */
+    .alb-grid.rech-disco { display: flex; flex-direction: column; gap: 0; }
+
+    .rech-disco .rech-alb {
+        --rech-cov: calc(88px * var(--t2-facteur));
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        column-gap: 12px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--t2-filet);
+    }
+
+    .rech-disco .rech-alb:last-child { border-bottom: none; }
+
+    .rech-disco .rech-alb-lien { grid-column: 1; grid-row: 1; flex-direction: row; align-items: flex-start; gap: 14px; }
+    .rech-disco .alb-cov { flex: none; width: var(--rech-cov); border-radius: 10px; }
+    .rech-disco .alb-meta { padding: 4px 0 calc(var(--t2-taille-2) * 1.2 + 14px); }
+    .rech-disco .rech-alb-pied { display: contents; }
+
+    .rech-disco .rech-qualite {
+        grid-column: 1;
+        grid-row: 1;
+        align-self: end;
+        margin: 0 0 4px calc(var(--rech-cov) + 14px);
+        pointer-events: none;
+    }
+
+    .rech-disco .rech-alb-pied > :not(.rech-qualite) { grid-column: 2; grid-row: 1; }
+
+    /* États en icône seule sur la ligne ; le texte reste pour les lecteurs d'écran. */
+    .rech-disco :is(.biblio-etat:is(.complet, .partiel), .rech-etat.file) > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    #app.listes-compactes .rech-disco .rech-alb { --rech-cov: calc(64px * var(--t2-facteur)); padding: 6px 0; }
 
     /* « Tout » : deux artistes, en lignes, pour que les albums se voient sans défiler. */
     .rech-artistes.cartes { display: flex; flex-direction: column; gap: 0; }

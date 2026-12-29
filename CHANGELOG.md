@@ -56,6 +56,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what the library knows and a message, and removal stays possible. A playlist opens a simple
   panel with "Relaunch playlist" and removal.
 
+- **Search opening screen**: with nothing searched, the page shows the account's recent searches
+  (8 at most, latest first, kept after a restart; saved when a search is run, not while typing; the
+  same search written with other case or accents is kept once) and the albums obtained most
+  recently, from the library, in one row on desktop and a scrolling row on phone, each opening its
+  album; the row is absent while the library is empty. The cross in the field clears it and brings
+  this screen back. A Qobuz link pasted in the field opens its album or its artist page; other
+  links go to the queue and are not kept as searches. `users.json` gains an optional field for
+  recent searches.
+- **Artist page** (`/recherche/artiste/<id>`), opened from search results or a link: photo, name,
+  number of releases with how many are downloaded or incomplete, and the whole discography, newest
+  first, with "Hide downloaded", the sort, and "Albums" / "EPs and singles" capsules when Qobuz
+  gives every release a type. "Download the 21 missing releases" queues one item per album for
+  every release neither complete nor already queued, whatever the filters, and only the missing
+  tracks of an incomplete one. With the streaming check on, a release not available for streaming
+  is left out of the count, and a line says so. If the tracks of an incomplete release cannot be
+  loaded, the others go anyway and the message says so. The button then reads "21 releases in the
+  queue" or "Everything is downloaded"; a discography already queued as a single item reads
+  "Discography in the queue". On phone, the discography shows as rows.
 ### Changed
 - **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality and
   folder, File names, Tags, Artwork, Advanced options, My account, and Users for administrators),
@@ -133,6 +151,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The link field opens with "+ Qobuz link", "Batch" included; below 385 px (420 px with a larger
     text size), the button keeps only its "+".
 
+- **Search results in tabs**: All, Albums, Tracks and Artists, from three requests run together
+  (50 results each); switching tabs does not search again, and Enter keeps the tab shown. A request
+  that fails says so in its own section without clearing the others; an answer that arrives after
+  a new search is ignored. All shows artists, a row of albums and five tracks, each with "See all
+  N"; an empty section is left out, and a search that finds nothing says so.
+  - Album cards show the year and number of tracks, "Hi-Res" with the sampling rate or "CD
+    16-bit", then a single state: the download button, "In queue", "3 of 12" or "Downloaded".
+    "Select" turns buttons into check boxes, on every tab and across searches; the selection is
+    queued in the order shown. The Albums tab gains a Hi-Res filter and, when every album has a
+    type, a type filter.
+  - An album opens in the Library's panel, at its own address (`/recherche/album/<id>`, or under
+    its artist's), even when it is not in the library: tracks already obtained are unchecked, and
+    the footer reads "3 tracks already downloaded" next to "Download 9 tracks". The back button,
+    Android's in the app included, closes the panel, then the artist page; the results come back
+    with their tab, sort and scroll position, and focus returns to the card or the artist.
+  - The "Tracks" list unfolded under an album card and the artist unfolded inline are gone.
+  - Add messages stay 5 seconds and offer "View queue". The Search link stays lit on the new
+    addresses; in Firefox, the page's scrollbar takes the colors of the theme.
 ### Fixed
 - A request to Qobuz left unanswered (time-out) no longer ends an item as "Cancelled" when nobody
   cancelled it: it is a failure, "Connection lost during the download", after the usual retries for
