@@ -125,6 +125,10 @@
   "search.album.checked.other": "{0} of {1} tracks checked",
   "search.album.disc": "Disc {0}",
   "search.album.close": "Close",
+  "search.album.title": "Album",
+  "search.album.alreadyDone.one": "{0} track already downloaded",
+  "search.album.alreadyDone.other": "{0} tracks already downloaded",
+  "search.toast.seeQueue": "View queue",
 
   "sort.relevance": "Relevance",
   "sort.titleAsc": "Title A→Z",

@@ -2759,7 +2759,9 @@ select {
 
 .biblio-retrait { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .biblio-retrait-note,
-.biblio-action-statut { font-size: var(--t2-taille-2); color: var(--t2-texte-2); }
+.biblio-action-statut,
+.biblio-deja { font-size: var(--t2-taille-2); color: var(--t2-texte-2); }
+.biblio-deja:empty { display: none; }
 .biblio-action { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px 14px; margin-left: auto; }
 
 @keyframes biblio-glisse { from { transform: translateX(32px); opacity: 0; } }
@@ -2784,7 +2786,8 @@ select {
 
     .biblio-action { flex-direction: column-reverse; align-items: stretch; margin-left: 0; }
     .biblio-action .btn { justify-content: center; }
-    .biblio-action-statut { text-align: center; }
+    .biblio-action-statut,
+    .biblio-deja { text-align: center; }
     .biblio-retrait { justify-content: center; }
 }
 

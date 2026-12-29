@@ -4,10 +4,12 @@
 @inject QobuzApiService Api
 @inject AppGuardService Guard
 
-@* Album ou playlist ouvert depuis la Bibliothèque : panneau à droite au bureau, plein écran sur
-   téléphone (app.css), à sa propre adresse (Library.razor). Ce que la bibliothèque connaît
-   s'affiche aussitôt ; la liste des pistes vient ensuite de Qobuz. Si Qobuz ne répond pas ou que
-   l'album n'y est plus, le panneau reste utile : ce qui est connu, un message, et le retrait. *@
+@* Album ouvert : panneau à droite au bureau, plein écran sur téléphone (app.css), à sa propre
+   adresse. Depuis la Bibliothèque (Library.razor), album ou playlist : ce que la bibliothèque
+   connaît s'affiche aussitôt ; la liste des pistes vient ensuite de Qobuz. Si Qobuz ne répond pas
+   ou que l'album n'y est plus, le panneau reste utile : ce qui est connu, un message, et le
+   retrait. Depuis la Recherche (InSearch), un album, dans la bibliothèque ou non : la carte cliquée
+   donne l'en-tête en attendant la fiche, et le pied dit ce qui est déjà obtenu, sans retrait. *@
 <div class="biblio-voile" @onclick="Close"></div>
 <aside class="biblio-panneau" role="dialog" aria-modal="true" aria-labelledby="biblio-panneau-titre"
        tabindex="-1" @ref="_root" @onkeydown="OnKeyDown">
@@ -16,7 +18,7 @@
         <NavIcon Name="close" />
     </button>
 
-    @if (_entry == null)
+    @if (_entry == null && !InSearch)
     {
         <div class="biblio-panneau-tete">
             <div class="biblio-panneau-infos">
@@ -27,9 +29,10 @@
     }
     else
     {
-        var isPlaylist = _entry.Kind == LibraryEntry.PlaylistKind;
+        var isPlaylist = _entry?.Kind == LibraryEntry.PlaylistKind;
         var items = _album?.Tracks?.Items;
-        var cover = NonEmpty(_album?.Image?.Large) ?? _entry.Image;
+        var cover = NonEmpty(_album?.Image?.Large) ?? CoverFallback;
+        var artist = ArtistText;
 
         <div class="biblio-panneau-tete">
             <div class="biblio-panneau-pochette">
@@ -39,8 +42,11 @@
                 }
             </div>
             <div class="biblio-panneau-infos">
-                <h2 id="biblio-panneau-titre" class="biblio-panneau-titre">@_entry.Title</h2>
-                <div class="biblio-panneau-artiste">@(_entry.Artist ?? Loc["library.playlist"])</div>
+                <h2 id="biblio-panneau-titre" class="biblio-panneau-titre">@TitleText</h2>
+                @if (artist != null)
+                {
+                    <div class="biblio-panneau-artiste">@artist</div>
+                }
                 @if (_album != null && items is { Count: > 0 })
                 {
                     <div class="biblio-panneau-meta">@MetaLine(_album, items)</div>
@@ -55,7 +61,10 @@
                         </div>
                     }
                 }
-                <LibraryStatus Entry="_entry" />
+                @if (_entry != null)
+                {
+                    <LibraryStatus Entry="_entry" />
+                }
             </div>
         </div>
 
@@ -75,26 +84,42 @@
             }
             else
             {
-                <p class="biblio-panneau-message" role="status">@Loc["library.panel.unavailable"]</p>
+                @* La Recherche n'a pas de retrait à proposer : seulement de réessayer plus tard. *@
+                <p class="biblio-panneau-message" role="status">@(InSearch ? Loc["search.album.tracksError"] : Loc["library.panel.unavailable"])</p>
             }
         </div>
 
         <div class="biblio-panneau-pied">
-            @* Un seul bouton, dont le libellé change au premier clic : le focus reste dessus. *@
-            <div class="biblio-retrait">
-                <button type="button" class="@(_confirmRemove ? "btn btn-secondary btn-sm" : "lnk")" @onclick="RemoveClick">
-                    @(_confirmRemove ? Loc["library.remove.confirm"] : Loc["library.remove"])
-                </button>
-                @if (_confirmRemove)
-                {
-                    <button type="button" class="lnk" @onclick="() => _confirmRemove = false">@Loc["library.remove.cancel"]</button>
-                }
-                <span class="biblio-retrait-note" role="status">@(_confirmRemove ? Loc["library.remove.note"] : null)</span>
-            </div>
+            @if (InSearch)
+            {
+                var done = items is { Count: > 0 } ? items.Count(t => _done.Contains(t.Id)) : 0;
+                <p class="biblio-deja">@(done > 0 ? Loc.P("search.album.alreadyDone", done) : null)</p>
+            }
+            else
+            {
+                @* Un seul bouton, dont le libellé change au premier clic : le focus reste dessus. *@
+                <div class="biblio-retrait">
+                    <button type="button" class="@(_confirmRemove ? "btn btn-secondary btn-sm" : "lnk")" @onclick="RemoveClick">
+                        @(_confirmRemove ? Loc["library.remove.confirm"] : Loc["library.remove"])
+                    </button>
+                    @if (_confirmRemove)
+                    {
+                        <button type="button" class="lnk" @onclick="() => _confirmRemove = false">@Loc["library.remove.cancel"]</button>
+                    }
+                    <span class="biblio-retrait-note" role="status">@(_confirmRemove ? Loc["library.remove.note"] : null)</span>
+                </div>
+            }
             <div class="biblio-action">
                 @if (_message != null)
                 {
-                    <span class="biblio-action-statut" role="status">@_message</span>
+                    <span class="biblio-action-statut" role="status">
+                        @_message
+                        @if (InSearch && _messageLinks)
+                        {
+                            @(" · ")
+                            <a class="lnk" href="/telechargement">@Loc["search.toast.seeQueue"]</a>
+                        }
+                    </span>
                 }
                 @if (isPlaylist)
                 {
@@ -121,6 +146,14 @@
     /// <summary>Croix, Échap, clic à côté, ou après le retrait : la page ferme le panneau.</summary>
     [Parameter] public EventCallback OnClose { get; set; }
 
+    /// <summary>Ouvert depuis la Recherche : un album, dans la bibliothèque ou non ; pas de retrait,
+    /// et « Télécharger N pistes » quelle que soit la sélection.</summary>
+    [Parameter] public bool InSearch { get; set; }
+
+    /// <summary>Recherche : l'album tel que la carte cliquée le connaît, pour l'en-tête en attendant
+    /// la fiche complète. Null pour une adresse ouverte directement.</summary>
+    [Parameter] public QobuzAlbum? Preview { get; set; }
+
     // Qobuz peut tarder : au-delà, le panneau montre ce qu'il connaît, avec un message.
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(10);
 
@@ -133,6 +166,7 @@
     private bool _closing;
     private bool _confirmRemove;
     private string? _message;
+    private bool _messageLinks;   // message d'ajout : « Voir la file » le suit (Recherche)
     private HashSet<int> _checked = new();
     private IReadOnlySet<int> _done = new HashSet<int>();
 
@@ -143,7 +177,7 @@
         _entry = Library.Find(_me, Kind, Id);
         // La liste des pistes est demandée après le premier rendu interactif, pas au prérendu :
         // une seule demande à Qobuz par ouverture.
-        _loading = _entry?.Kind == LibraryEntry.AlbumKind;
+        _loading = InSearch || _entry?.Kind == LibraryEntry.AlbumKind;
         Library.Changed += OnLibraryChanged;
     }
 
@@ -155,7 +189,8 @@
         try { await _root.FocusAsync(); }
         catch (JSDisconnectedException) { return; }
 
-        if (_entry?.Kind == LibraryEntry.AlbumKind) await LoadAsync(_entry.Id);
+        if (InSearch) await LoadAsync(Id);
+        else if (_entry?.Kind == LibraryEntry.AlbumKind) await LoadAsync(_entry.Id);
     }
 
     private async Task LoadAsync(string albumId)
@@ -209,6 +244,23 @@
 
     private static string? NonEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
+    private static string? TitleOf(QobuzAlbum? a) =>
+        a == null || string.IsNullOrWhiteSpace(a.Title) ? null : a.Title + (a.Version != null ? $" ({a.Version})" : "");
+
+    // Bibliothèque : ce qu'elle connaît. Recherche : la fiche reçue, sinon la carte cliquée, sinon la
+    // bibliothèque ; « Album » tant que rien n'est connu (adresse ouverte directement).
+    private string TitleText => !InSearch
+        ? _entry!.Title
+        : TitleOf(_album) ?? TitleOf(Preview) ?? _entry?.Title ?? Loc["search.album.title"];
+
+    private string? ArtistText => !InSearch
+        ? _entry!.Artist ?? Loc["library.playlist"]
+        : NonEmpty(_album?.Artist?.Name) ?? NonEmpty(Preview?.Artist?.Name) ?? _entry?.Artist;
+
+    private string? CoverFallback => !InSearch
+        ? _entry!.Image
+        : NonEmpty(Preview?.Image?.Large) ?? NonEmpty(Preview?.Image?.Small) ?? _entry?.Image;
+
     // « 2026 · 12 pistes · 50 min ».
     private string MetaLine(QobuzAlbum album, IReadOnlyList<QobuzTrack> items)
     {
@@ -223,9 +275,11 @@
     private int CheckedCount(IReadOnlyList<QobuzTrack> items) => items.Count(t => _checked.Contains(t.Id));
 
     // « Compléter (9 pistes) » quand la sélection ne contient que des pistes manquantes, sinon
-    // « Télécharger 9 pistes ». Un album sans piste manquante n'a rien à compléter.
+    // « Télécharger 9 pistes ». Un album sans piste manquante n'a rien à compléter. La Recherche
+    // dit toujours « Télécharger 9 pistes » : son pied compte déjà les pistes obtenues.
     private string ActionLabel(IReadOnlyList<QobuzTrack>? items)
     {
+        if (InSearch) return Loc.P("library.downloadAction", items is { Count: > 0 } ? CheckedCount(items) : 0);
         if (items is not { Count: > 0 }) return Loc.P("library.completeAction", 0);
         var count = CheckedCount(items);
         var missing = items.Where(t => !_done.Contains(t.Id)).Select(t => t.Id).ToHashSet();
@@ -237,6 +291,7 @@
     {
         if (!_checked.Remove(trackId)) _checked.Add(trackId);
         _message = null;
+        _messageLinks = false;
     }
 
     private void ToggleAll(IReadOnlyList<QobuzTrack> items)
@@ -244,6 +299,7 @@
         if (items.All(t => _checked.Contains(t.Id))) _checked.Clear();
         else _checked = new HashSet<int>(items.Select(t => t.Id));
         _message = null;
+        _messageLinks = false;
     }
 
     // Comme « Pistes » dans la Recherche : toutes cochées, l'album entier ; sinon les pistes
@@ -260,6 +316,7 @@
         var result = Download.Enqueue(_me, $"https://play.qobuz.com/album/{_album.Id}", title, _album.Artist?.Name,
             NonEmpty(_album.Image?.Thumbnail), all ? null : ids, all ? 0 : items.Count, items.Count);
         _message = MessageFor(result);
+        _messageLinks = result != EnqueueResult.InvalidUrl;
     }
 
     private void Relaunch()
@@ -268,6 +325,7 @@
         var result = Download.Enqueue(_me, $"https://play.qobuz.com/playlist/{Uri.EscapeDataString(_entry.Id)}",
             _entry.Title, null, _entry.Image);
         _message = MessageFor(result);
+        _messageLinks = result != EnqueueResult.InvalidUrl;
     }
 
     private string MessageFor(EnqueueResult result) => result switch

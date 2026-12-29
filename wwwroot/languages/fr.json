@@ -125,6 +125,10 @@
   "search.album.checked.other": "{0} pistes cochées sur {1}",
   "search.album.disc": "Disque {0}",
   "search.album.close": "Fermer",
+  "search.album.title": "Album",
+  "search.album.alreadyDone.one": "{0} piste déjà téléchargée",
+  "search.album.alreadyDone.other": "{0} pistes déjà téléchargées",
+  "search.toast.seeQueue": "Voir la file",
 
   "sort.relevance": "Pertinence",
   "sort.titleAsc": "Titre A→Z",

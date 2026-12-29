@@ -115,7 +115,7 @@
 
 @if (_loggedIn && OpenKey != null)
 {
-    <LibraryPanel @key="OpenKey" Kind="@OpenKind" Id="@OpenId" OnClose="ClosePanel" />
+    <AlbumPanel @key="OpenKey" Kind="@OpenKind" Id="@OpenId" OnClose="ClosePanel" />
 }
 
 @code {
