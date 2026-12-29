@@ -366,26 +366,37 @@ QBDL.Web/
 ├── Pages/
 │   ├── Login.razor          # Connexion du compte Qobuz (administrateurs)
 │   ├── Downloader.razor     # File d'attente, progression et journal
+│   ├── Library.razor        # Bibliothèque : albums et playlists obtenus par le compte
 │   ├── Search.razor         # Recherche, page d'artiste et album ouvert (page d'accueil)
 │   ├── Settings.razor       # Réglages par utilisateur, compte Qobuz partagé, son mot de passe
 │   └── Users.razor          # Ancienne adresse /users, mène à Paramètres → Utilisateurs
 ├── Shared/
 │   ├── AlbumPanel.razor     # Panneau d'album ouvert, commun à la Bibliothèque et à la Recherche
+│   ├── AlbumTrackList.razor # Pistes d'un album à cocher (Bibliothèque, Recherche)
+│   ├── AppearanceSection.razor # Paramètres → Apparence : fond, taille du texte, listes
+│   ├── FileNamesSection.razor # Paramètres → Noms des fichiers, avec un exemple
+│   ├── LibraryStatus.razor  # État d'un album de la bibliothèque (« 3 sur 12 »…)
 │   ├── MainLayout.razor     # Barre latérale, écrans de connexion et de premier lancement
 │   ├── SearchAlbumCard.razor # Carte d'album des résultats et des pages d'artiste
+│   ├── TemplateField.razor  # Champ de modèle, lu en étiquettes
 │   └── UsersSection.razor   # Gestion des comptes, dans les Paramètres (administrateurs)
 ├── Models/
 │   ├── AppSettings.cs       # Compte Qobuz partagé
 │   ├── UserAccount.cs       # Un compte de l'application
+│   ├── Appearance.cs        # Apparence d'un compte et ses classes CSS
 │   ├── UserSettings.cs      # Réglages de téléchargement par utilisateur (60+ propriétés)
 │   └── QobuzModels.cs       # Modèles des réponses de l'API Qobuz
 ├── Services/
 │   ├── QobuzApiService.cs   # Client de l'API Qobuz
 │   ├── QobuzSignInService.cs # Connexion du compte Qobuz (Se connecter avec Qobuz, jeton)
 │   ├── DownloadService.cs   # Moteur de téléchargement, une file par utilisateur
+│   ├── LibraryService.cs    # Bibliothèque de chaque compte
+│   ├── LibraryStore.cs      # library/<compte>.json
+│   ├── LibraryViewState.cs  # Tri et vue de la Bibliothèque, gardés pendant la visite
 │   ├── SettingsService.cs   # settings.json
 │   ├── UserStore.cs         # users.json, règles des comptes, mise à jour depuis la 1.6
 │   ├── TemplateService.cs   # Modèles de chemins et de noms de fichiers
+│   ├── TemplateVariables.cs # Variables des modèles, pour les Paramètres
 │   ├── TaggingService.cs    # Tags ID3v2 et Vorbis
 │   ├── LocalizationService.cs # Catalogues FR/EN, langue par requête
 │   ├── SearchStateStore.cs  # Dernière recherche, par utilisateur

@@ -344,26 +344,37 @@ QBDL.Web/
 ├── Pages/
 │   ├── Login.razor          # Qobuz account connection (administrators)
 │   ├── Downloader.razor     # Download queue, progress and log
+│   ├── Library.razor        # Library: albums and playlists the account has obtained
 │   ├── Search.razor         # Search, artist page and open album (home page)
 │   ├── Settings.razor       # Per-user settings, shared Qobuz account, own password
 │   └── Users.razor          # Former /users address, leads to Settings → Users
 ├── Shared/
 │   ├── AlbumPanel.razor     # Open album panel, shared by Library and Search
+│   ├── AlbumTrackList.razor # Album tracks with check boxes (Library, Search)
+│   ├── AppearanceSection.razor # Settings → Appearance: background, text size, lists
+│   ├── FileNamesSection.razor # Settings → File names, with a live example
+│   ├── LibraryStatus.razor  # Library album state ("3 of 12", …)
 │   ├── MainLayout.razor     # Sidebar, sign-in and first-run screens
 │   ├── SearchAlbumCard.razor # Album card of Search results and artist pages
+│   ├── TemplateField.razor  # Template field, shown as labels
 │   └── UsersSection.razor   # Account management, in Settings (administrators)
 ├── Models/
 │   ├── AppSettings.cs       # Shared Qobuz account
 │   ├── UserAccount.cs       # An application account
+│   ├── Appearance.cs        # Account appearance values and their CSS classes
 │   ├── UserSettings.cs      # Per-user download settings (60+ properties)
 │   └── QobuzModels.cs       # Qobuz API response models
 ├── Services/
 │   ├── QobuzApiService.cs   # Qobuz API client
 │   ├── QobuzSignInService.cs # Qobuz account connection (Sign in with Qobuz, token)
 │   ├── DownloadService.cs   # Core download engine, one queue per user
+│   ├── LibraryService.cs    # Each account's library
+│   ├── LibraryStore.cs      # library/<account>.json
+│   ├── LibraryViewState.cs  # Library sort and view, kept for the visit
 │   ├── SettingsService.cs   # settings.json
 │   ├── UserStore.cs         # users.json, account rules, upgrade from 1.6
 │   ├── TemplateService.cs   # Path/filename templating
+│   ├── TemplateVariables.cs # Template variables, for Settings
 │   ├── TaggingService.cs    # ID3v2 & Vorbis tagging
 │   ├── LocalizationService.cs # FR/EN catalogues, per-request language
 │   ├── SearchStateStore.cs  # Last search, per user
