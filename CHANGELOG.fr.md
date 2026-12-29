@@ -174,10 +174,11 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   une rangée d'albums et cinq pistes, chacun avec « Voir les N » ; une section vide n'apparaît pas,
   et une recherche sans résultat le dit.
   - Les cartes d'album indiquent l'année et le nombre de pistes, « Hi-Res » avec la fréquence ou
-    « CD 16 bits », puis un seul état : le bouton de téléchargement, « Dans la file », « 3 sur 12 »
-    ou « Téléchargé ». « Sélectionner » change les boutons en cases, sur tous les onglets et d'une
-    recherche à l'autre ; la sélection part dans la file dans l'ordre affiché. L'onglet Albums
-    gagne un filtre Hi-Res et, quand chaque album a un type, un filtre par type.
+    « CD 16 bits » (sur une carte étroite, la fréquence puis le badge cèdent la place), puis un
+    seul état : le bouton de téléchargement, « Dans la file », « 3 sur 12 » ou « Téléchargé ».
+    « Sélectionner » change les boutons en cases, sur tous les onglets et d'une recherche à
+    l'autre ; la sélection part dans la file dans l'ordre affiché. L'onglet Albums gagne un filtre
+    Hi-Res et, quand chaque album a un type, un filtre par type.
   - Un album s'ouvre dans le panneau de la Bibliothèque, à sa propre adresse
     (`/recherche/album/<id>`, ou sous celle de son artiste), même s'il n'est pas dans la
     bibliothèque : les pistes déjà obtenues sont décochées, et le pied indique « 3 pistes déjà

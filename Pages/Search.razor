@@ -125,7 +125,7 @@
             }
             else
             {
-                <div class="alb-grid rech-disco">
+                <div class="alb-grid rech-grille rech-disco">
                     @foreach (var album in shownReleases)
                     {
                         @(AlbumCard(album, ArtistAlbumHref(artistId, album.Id), showArtist: false))
@@ -296,7 +296,7 @@
                         }
                         else
                         {
-                            <div class="alb-grid">
+                            <div class="alb-grid rech-grille">
                                 @foreach (var album in shown)
                                 {
                                     @(AlbumCard(album, AlbumHref(album.Id)))
@@ -1174,11 +1174,12 @@
             }
             <span class="rech-artiste-texte">
                 <span class="rt">@artist.Name</span>
+                @* Le point reste avec le nombre ; sur une carte étroite, « Déjà téléchargé » passe
+                   entier à la ligne (app.css). *@
                 <span class="rm">
-                    @Loc.P("search.artist.releases", artist.AlbumsCount)
-                    @if (done)
+                    @Loc.P("search.artist.releases", artist.AlbumsCount)@if (done)
                     {
-                        @($" · {Loc["queue.doneMark"]}")
+                        <text>&nbsp;· </text><span class="rech-marque">@Loc["queue.doneMark"]</span>
                     }
                 </span>
             </span>

@@ -1045,6 +1045,22 @@ select {
 
 .rech span:is(.alb-cov, .alb-meta, .alb-titre, .alb-sous) { display: block; }
 
+/* Titre sur deux lignes au plus. */
+.rech :is(.rech-alb, .rech-recent) span.alb-titre {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Onglet Albums et discographie, en liste aérée : pochettes plus grandes que dans la
+   Bibliothèque (cinq de front à 1600 px). Listes compactes et téléphone gardent leur grille. */
+@media (min-width: 641px) {
+    .alb-grid.rech-grille { grid-template-columns: repeat(auto-fill, minmax(calc(200px * var(--t2-facteur)), 1fr)); gap: 32px 22px; }
+}
+
 @media (hover: hover) {
     :is(.rech-alb-lien, .rech-recent):hover .alb-cov {
         box-shadow: 0 22px 40px -18px rgba(0, 0, 0, .8), 0 0 0 2px var(--t2-texte);
@@ -1053,26 +1069,46 @@ select {
 
 .rech-alb.is-sel .alb-cov { box-shadow: 0 22px 40px -18px rgba(0, 0, 0, .8), 0 0 0 3px var(--t2-texte); }
 
+/* Pied : l'état (ou le bouton) prend d'abord sa largeur, entière ; la qualité occupe le reste. */
 .rech-alb-pied {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     min-height: var(--t2-cible);
     margin-top: 8px;
 }
 
+.rech-alb-pied > :not(.rech-qualite) { flex: none; }
+
+/* Qualité sur une seule ligne, de la hauteur du badge. Une partie qui n'y tient pas entière passe
+   à la ligne suivante, masquée : la fréquence s'efface d'abord, puis le badge ; rien n'est coupé
+   ni ne chevauche l'état. Le badge ne peut s'effacer que s'il n'ouvre pas la ligne : un premier
+   élément d'1 px, de toute la hauteur, la tient (les navigateurs ne comptent pas un élément de
+   largeur nulle), et la marge de -1 px garde l'alignement sur la pochette. */
 .rech-qualite {
+    --rech-qualite-h: calc(11.5px * var(--t2-facteur) + 8px);
+    flex: 1 1 0;
     display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
     align-items: center;
-    gap: 8px;
     min-width: 0;
+    height: var(--rech-qualite-h);
+    margin-left: -1px;
+    overflow: hidden;
     font: 600 var(--t2-taille-2)/1.2 var(--t2-texte-police);
+    line-height: var(--rech-qualite-h);
     white-space: nowrap;
 }
 
+.rech-qualite::before { content: ""; flex: none; width: 1px; height: 100%; }
+.rech-qualite > * + * { margin-left: 8px; }
+
 .rech-alb-pied .biblio-etat,
 .rech-piste-etat .biblio-etat { margin-top: 0; }
+
+/* « Non disponible en streaming » : sur deux lignes ou plus plutôt que de déborder. */
+.rech-alb-pied > .rech-etat.indispo { flex: 0 1 auto; white-space: normal; text-align: right; }
 
 /* « Dans la file » : bleu clair de l'attente, et un rond vide. */
 .rech-etat {
@@ -1148,11 +1184,17 @@ select {
 .rech-duree { font-size: var(--t2-taille-2); color: var(--t2-texte-2); font-variant-numeric: tabular-nums; }
 .rech-piste-etat { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 
-/* Artistes : cartes dans « Tout » au bureau, lignes dans leur onglet et sur téléphone. */
+/* Artistes : cartes dans « Tout » au bureau, lignes dans leur onglet et sur téléphone. Quatre,
+   deux ou une colonne selon la largeur de la section ; les seuils, en em, suivent la taille du
+   texte, pour que le nom garde la place de mots entiers. */
 .rech-artistes.cartes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
 
-@container (max-width: 899px) {
+@container (max-width: 71.99em) {
     .rech-artistes.cartes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (max-width: 39.99em) {
+    .rech-artistes.cartes { grid-template-columns: minmax(0, 1fr); }
 }
 
 .rech-artistes.liste { display: flex; flex-direction: column; }
@@ -1175,7 +1217,8 @@ select {
 }
 
 .rech-artistes.cartes .artist-avatar { width: 92px; height: 92px; }
-.rech-artistes.cartes .rt { white-space: normal; overflow-wrap: anywhere; }
+.rech-artistes.cartes :is(.rt, .rm) { white-space: normal; overflow-wrap: anywhere; }
+.rech-artistes.cartes .rech-marque { display: inline-block; }
 
 .rech-artistes.liste .rech-artiste { padding: 8px 6px; border-bottom: 1px solid var(--t2-filet); }
 .rech-artistes.liste .rech-artiste:last-child { border-bottom: none; }
@@ -1381,7 +1424,7 @@ select {
         grid-column: 1;
         grid-row: 1;
         align-self: end;
-        margin: 0 0 4px calc(var(--rech-cov) + 14px);
+        margin: 0 0 4px calc(var(--rech-cov) + 13px);
         pointer-events: none;
     }
 

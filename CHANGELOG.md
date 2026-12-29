@@ -156,10 +156,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a new search is ignored. All shows artists, a row of albums and five tracks, each with "See all
   N"; an empty section is left out, and a search that finds nothing says so.
   - Album cards show the year and number of tracks, "Hi-Res" with the sampling rate or "CD
-    16-bit", then a single state: the download button, "In queue", "3 of 12" or "Downloaded".
-    "Select" turns buttons into check boxes, on every tab and across searches; the selection is
-    queued in the order shown. The Albums tab gains a Hi-Res filter and, when every album has a
-    type, a type filter.
+    16-bit" (on a narrow card, the rate and then the badge give way), then a single state: the
+    download button, "In queue", "3 of 12" or "Downloaded". "Select" turns buttons into check
+    boxes, on every tab and across searches; the selection is queued in the order shown. The
+    Albums tab gains a Hi-Res filter and, when every album has a type, a type filter.
   - An album opens in the Library's panel, at its own address (`/recherche/album/<id>`, or under
     its artist's), even when it is not in the library: tracks already obtained are unchecked, and
     the footer reads "3 tracks already downloaded" next to "Download 9 tracks". The back button,
