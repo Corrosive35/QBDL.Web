@@ -961,8 +961,10 @@
 
     // Toute la discographie, quels que soient le type affiché et le filtre : un élément de file par
     // sortie, dans l'ordre de l'affichage, puis le reste dans le même tri. D'une sortie incomplète,
-    // seules les pistes manquantes partent : sa fiche est demandée pour les connaître ; si elle ne
-    // vient pas, les autres sorties partent quand même et le message le dit.
+    // seules les pistes manquantes partent : sa fiche est demandée pour les connaître, et passée à
+    // la bibliothèque comme le fait le panneau (un total inconnu devient connu, et une sortie en
+    // fait complète cesse d'être comptée). Si elle ne vient pas, les autres sorties partent quand
+    // même. Chaque clic se conclut par un message.
     private async Task DownloadMissing()
     {
         if (_bulkBusy || ArtistId is not { } artistId || _artistId != artistId || _artist is not { } artist)
@@ -992,7 +994,7 @@
             }))).ToDictionary(x => x.Id, x => x.Sheet);
 
             var requests = new List<QueueRequest>();
-            var failed = 0;
+            int failed = 0, complete = 0;
             foreach (var r in missing)
             {
                 if (r.Entry == null)
@@ -1000,14 +1002,21 @@
                     requests.Add(AlbumRequest(r.Album));
                     continue;
                 }
-                if (sheets.GetValueOrDefault(r.Album.Id)?.Tracks?.Items is not { Count: > 0 } tracks)
+                var sheet = sheets.GetValueOrDefault(r.Album.Id);
+                if (sheet?.Tracks?.Items is not { Count: > 0 } tracks)
                 {
                     failed++;
                     continue;
                 }
-                var have = r.Entry.TrackIds.ToHashSet();
+                Library.UpdateAlbum(_me, sheet);
+                // Pistes obtenues : la même source que le panneau, pour qu'ils disent la même chose.
+                var have = Download.DoneTracksOf(_me, r.Album.Id, tracks.Select(t => t.Id).ToList());
                 var lacking = tracks.Where(t => !have.Contains(t.Id)).Select(t => t.Id).ToList();
-                if (lacking.Count == 0) continue;
+                if (lacking.Count == 0)
+                {
+                    complete++;
+                    continue;
+                }
                 var whole = lacking.Count == tracks.Count;
                 requests.Add(AlbumRequest(r.Album) with
                 {
@@ -1024,12 +1033,12 @@
             var parts = new List<string>();
             if (queued > 0) parts.Add(Loc.P("search.artist.added", queued));
             else if (duplicates > 0) parts.Add(Loc["queue.alreadyQueued"]);
+            if (complete > 0) parts.Add(Loc.P("search.artist.alreadyComplete", complete));
             if (failed > 0) parts.Add(Loc.P("search.artist.sheetsFailed", failed));
-            if (parts.Count > 0)
-            {
-                ShowToast(string.Join(" · ", parts), isError: queued == 0 && duplicates == 0,
-                    link: queued > 0 || duplicates > 0);
-            }
+            // Compte d'avant le clic périmé (ajout depuis un autre appareil) : rien ne manquait plus.
+            if (parts.Count == 0) parts.Add(Loc["search.artist.nothingMissing"]);
+            ShowToast(string.Join(" · ", parts), isError: failed > 0 && queued == 0 && duplicates == 0 && complete == 0,
+                link: queued > 0 || duplicates > 0);
         }
         finally
         {
