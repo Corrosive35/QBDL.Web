@@ -255,6 +255,17 @@
                                 <option value="@SearchSort.CountDesc">@Loc["sort.albumsDesc"]</option>
                                 <option value="@SearchSort.CountAsc">@Loc["sort.albumsAsc"]</option>
                             </select>
+                            @if (_selecting)
+                            {
+                                @SelectToggle
+                            }
+                            break;
+                        default:
+                            @* « Tout », ou une liste vide : de quoi sortir du mode sélection. *@
+                            @if (_selecting)
+                            {
+                                @SelectToggle
+                            }
                             break;
                     }
                 </div>
@@ -641,12 +652,16 @@
         var state = State;
         await Task.WhenAll(
             Fetch<QobuzSearchAlbumResult>(state, gen, () => Api.SearchAlbumsAsync(query, 50),
-                r => state.Albums = r?.Albums?.Items ?? new(), () => state.AlbumsFailed = true),
+                r => state.Albums = Unique(r?.Albums?.Items, a => a.Id), () => state.AlbumsFailed = true),
             Fetch<QobuzSearchTrackResult>(state, gen, () => Api.SearchTracksAsync(query, 50),
-                r => state.Tracks = r?.Tracks?.Items ?? new(), () => state.TracksFailed = true),
+                r => state.Tracks = Unique(r?.Tracks?.Items, t => t.Id), () => state.TracksFailed = true),
             Fetch<QobuzSearchArtistResult>(state, gen, () => Api.SearchArtistsAsync(query, 50),
-                r => state.Artists = r?.Artists?.Items ?? new(), () => state.ArtistsFailed = true));
+                r => state.Artists = Unique(r?.Artists?.Items, a => a.Id), () => state.ArtistsFailed = true));
     }
+
+    // Un identifiant ne figure qu'une fois : les cartes et les lignes en font leur clé de rendu.
+    private static List<T> Unique<T, TKey>(List<T>? items, Func<T, TKey> key) =>
+        items?.DistinctBy(key).ToList() ?? new();
 
     // Une réponse arrivée après une nouvelle recherche, ou après l'effacement du champ, est
     // ignorée.
@@ -667,24 +682,24 @@
 
     private async Task OpenLink(string canonical, string kind, string refId)
     {
+        // Le lien traité, le champ retrouve la recherche dont les résultats restent affichés.
         if (kind == "album")
         {
-            State.Query = "";
+            State.Query = State.Searched ?? "";
             Nav.NavigateTo(AlbumHref(refId));
             return;
         }
         if (kind == "artist" && int.TryParse(refId, NumberStyles.None, CultureInfo.InvariantCulture, out var artistId))
         {
-            State.Query = "";
+            State.Query = State.Searched ?? "";
             if (State.Searched != null) await SaveResultsScroll(); else State.ResultsScroll = 0;
             Nav.NavigateTo(ArtistHref(artistId));
             return;
         }
 
         var result = Download.Enqueue(_me, canonical);
-        // Le champ n'est vidé qu'en cas de succès : un lien refusé se corrige plutôt que de se
-        // retaper.
-        if (result != EnqueueResult.InvalidUrl) State.Query = "";
+        // Un lien refusé reste dans le champ, pour être corrigé plutôt que retapé.
+        if (result != EnqueueResult.InvalidUrl) State.Query = State.Searched ?? "";
         ToastFor(result);
     }
 
@@ -1179,8 +1194,7 @@
             ? albumIds.Count > 0 && albumIds.All(_selectedAlbums.Contains)
             : trackIds is { Count: > 0 } && trackIds.All(_selectedTracks.Contains);
         return @<text>
-            <button type="button" class="biblio-capsule @(_selecting ? "on" : null)" aria-pressed="@(_selecting ? "true" : "false")"
-                    @onclick="ToggleSelecting">@Loc["search.select"]</button>
+            @SelectToggle
             @if (_selecting)
             {
                 <button type="button" class="biblio-capsule" @onclick="() => SelectAll(albumIds, trackIds, all)">
@@ -1189,6 +1203,10 @@
             }
         </text>;
     }
+
+    private RenderFragment SelectToggle =>
+        @<button type="button" class="biblio-capsule @(_selecting ? "on" : null)" aria-pressed="@(_selecting ? "true" : "false")"
+                 @onclick="ToggleSelecting">@Loc["search.select"]</button>;
 
     // Vignette de liste : miniature, et la taille au-dessus pour les écrans denses.
     private RenderFragment Cover(QobuzImage? image, int size) =>
