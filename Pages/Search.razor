@@ -1,271 +1,383 @@
 @page "/"
 @page "/search"
+@page "/recherche/album/{AlbumId}"
 @inject QobuzApiService Api
 @inject DownloadService Download
 @inject LibraryService Library
-@inject SettingsService Settings
 @inject SearchStateStore States
 @inject AppGuardService Guard
+@inject UserStore Users
 @inject NavigationManager Nav
 @inject AmbianceService Ambiance
+@inject IJSRuntime JS
 @inherits LocalizedComponentBase
 
-<h3 style="margin-bottom:16px;">@Loc["search.title"]</h3>
+@* Recherche. Champ vide et rien de cherché : l'écran d'ouverture (recherches récentes, derniers
+   albums obtenus). Sinon les résultats, en quatre onglets, obtenus par trois requêtes lancées
+   ensemble ; changer d'onglet ne relance rien. Un album ouvert a sa propre adresse : le retour du
+   navigateur, et celui d'Android dans l'application, ferme le panneau, et la page garde onglet,
+   tri, sélection et défilement. *@
+<div class="rech" inert="@(AlbumId != null)">
+    <h3 class="rech-titre">@Loc["search.title"]</h3>
 
-@* Les onglets lancent la recherche du type choisi ; Entrée relance la dernière. *@
-<div class="search-field">
-    <NavIcon Name="search" />
-    <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off"
-           aria-label='@Loc["search.placeholder"]' placeholder='@Loc["search.placeholder"]'
-           @bind="State.Query" @bind:event="oninput" @onkeydown="OnKeyDown" />
-</div>
+    <div class="search-field rech-champ">
+        <NavIcon Name="search" />
+        <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" @ref="_field"
+               aria-label='@Loc["search.placeholder"]' placeholder='@Loc["search.placeholder"]'
+               @bind="State.Query" @bind:event="oninput" @onkeydown="OnKeyDown" />
+        @if (State.Query.Length > 0 || State.Searched != null)
+        {
+            <button type="button" class="ic rech-effacer" aria-label='@Loc["search.clear"]' title='@Loc["search.clear"]'
+                    @onclick="ClearSearch">
+                <NavIcon Name="close" />
+            </button>
+        }
+    </div>
 
-<div class="search-tabs" role="tablist" aria-label='@Loc["search.title"]'>
-    @foreach (var (type, key) in SearchTypes)
+    @if (State.Searched == null)
     {
-        var active = State.LastSearchType == type;
-        <button type="button" role="tab" class="search-tab @(active ? "on" : "")" aria-selected="@(active ? "true" : "false")"
-                disabled="@_searching" @onclick="() => DoSearch(type)">@Loc[key]</button>
-    }
-</div>
+        var recent = Users.RecentSearches(_me);
+        var shelf = RecentAlbums();
 
-@if (_searching)
-{
-    <p class="search-status" role="status">@Loc["search.searching"]</p>
-}
-
-@if (State.Albums is { Count: > 0 } albums)
-{
-    <section class="results" aria-label='@Loc["search.albums"]'>
-        <div class="results-head">
-            <span class="results-count">@Loc.P("search.results", albums.Count)</span>
-            <span class="results-tools">
-                <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.AlbumSort">
-                    <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
-                    <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
-                    <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
-                    <option value="@SearchSort.ArtistAsc">@Loc["sort.artistAsc"]</option>
-                    <option value="@SearchSort.ArtistDesc">@Loc["sort.artistDesc"]</option>
-                    <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
-                    <option value="@SearchSort.DateAsc">@Loc["sort.dateAsc"]</option>
-                    <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
-                    <option value="@SearchSort.CountDesc">@Loc["sort.tracksDesc"]</option>
-                    <option value="@SearchSort.CountAsc">@Loc["sort.tracksAsc"]</option>
-                    <option value="@SearchSort.LabelAsc">@Loc["sort.labelAsc"]</option>
-                </select>
-                <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleSelectAllAlbums">@(_selectedAlbums.Count == albums.Count ? Loc["search.deselectAll"] : Loc["search.selectAll"])</button>
-            </span>
-        </div>
-        <div class="alb-grid">
-            @foreach (var album in SearchSorter.SortAlbums(albums, State.AlbumSort))
-            {
-                @(AlbumTile(album, withArtist: true))
-                if (_tracksAlbumId == album.Id)
+        @if (recent.Count > 0)
+        {
+            <div class="rech-recentes" role="group" aria-label='@Loc["search.recent"]'>
+                <span class="rech-recentes-ic" aria-hidden="true"><NavIcon Name="clock" /></span>
+                @foreach (var query in recent)
                 {
-                    @(TracksPanel(album))
+                    <button type="button" class="biblio-capsule rech-recente" @onclick="() => SearchFor(query)"><span>@query</span></button>
                 }
-            }
-        </div>
-    </section>
-}
+            </div>
+        }
 
-@if (State.Tracks is { Count: > 0 } tracks)
-{
-    <section class="results" aria-label='@Loc["search.tracks"]'>
-        <div class="results-head">
-            <span class="results-count">@Loc.P("search.results", tracks.Count)</span>
-            <span class="results-tools">
-                <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.TrackSort">
-                    <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
-                    <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
-                    <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
-                    <option value="@SearchSort.ArtistAsc">@Loc["sort.artistAsc"]</option>
-                    <option value="@SearchSort.AlbumAsc">@Loc["sort.albumAsc"]</option>
-                    <option value="@SearchSort.DurationAsc">@Loc["sort.durationAsc"]</option>
-                    <option value="@SearchSort.DurationDesc">@Loc["sort.durationDesc"]</option>
-                    <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
-                    <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
-                </select>
-                <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleSelectAllTracks">@(_selectedTracks.Count == tracks.Count ? Loc["search.deselectAll"] : Loc["search.selectAll"])</button>
-            </span>
-        </div>
-        <div class="row-list">
-            @foreach (var track in SearchSorter.SortTracks(tracks, State.TrackSort))
-            {
-                var trackId = track.Id;
-                var trackUrl = TrackUrl(trackId);
-                var selected = _selectedTracks.Contains(trackId);
-                var queued = Download.IsQueued(_me, trackUrl);
-                var title = track.Title + (track.Version != null ? $" ({track.Version})" : "");
-                <div class="r @(selected ? "is-sel-row" : "")" @key="trackId">
-                    @(Cover(track.Album?.Image, 48))
-                    <div class="r-text">
-                        <div class="rt" title="@title">@title</div>
-                        <div class="rm">@track.Performer?.Name &middot; @track.Album?.Title</div>
-                        <div class="r-format">
-                            @(track.MaximumBitDepth)bit/@(track.MaximumSamplingRate)kHz
-                            @if (Download.IsTrackDone(_me, track.Album?.Id, trackId))
-                            {
-                                <span class="r-etat">&middot; @Loc["queue.doneMark"]</span>
-                            }
-                        </div>
-                    </div>
-                    <div class="alb @(selected ? "is-sel" : "") @(queued ? "is-file" : "")">
-                        @(Capsule(title, selected, queued, () => ToggleTrack(trackId), () => QueueTrack(track), compact: true))
-                    </div>
+        @if (shelf.Count > 0)
+        {
+            <section class="rech-section" aria-labelledby="rech-t-recents">
+                <div class="rech-section-tete">
+                    <h4 id="rech-t-recents" class="rech-section-titre">@Loc["search.recentDownloads"]</h4>
+                    <a class="lnk" href="/bibliotheque">@Loc["nav.library"]</a>
                 </div>
-            }
-        </div>
-    </section>
-}
-
-@if (State.Artists is { Count: > 0 } artists)
-{
-    <section class="results" aria-label='@Loc["search.artists"]'>
-        <div class="results-head">
-            <span class="results-count">@Loc.P("search.results", artists.Count)</span>
-            <span class="results-tools">
-                <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.ArtistSort">
-                    <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
-                    <option value="@SearchSort.TitleAsc">@Loc["sort.nameAsc"]</option>
-                    <option value="@SearchSort.TitleDesc">@Loc["sort.nameDesc"]</option>
-                    <option value="@SearchSort.CountDesc">@Loc["sort.albumsDesc"]</option>
-                    <option value="@SearchSort.CountAsc">@Loc["sort.albumsAsc"]</option>
-                </select>
-            </span>
-        </div>
-        <div class="row-list">
-            @foreach (var artist in SearchSorter.SortArtists(artists, State.ArtistSort))
-            {
-                var artistId = artist.Id;
-                var artistUrl = ArtistUrl(artistId);
-                var isExpanded = State.ExpandedArtistId == artistId;
-                var queued = Download.IsQueued(_me, artistUrl);
-                <div class="artist-block @(isExpanded ? "expanded" : "")" @key="artistId">
-                    <div class="r artist-row">
-                        @* Un vrai bouton pour déplier : atteignable au clavier, état annoncé. *@
-                        <button type="button" class="artist-toggle" aria-expanded="@(isExpanded ? "true" : "false")" @onclick="() => ToggleArtist(artistId)">
-                            @if (!string.IsNullOrEmpty(artist.Picture))
-                            {
-                                <img src="@artist.Picture" alt="" class="artist-avatar" width="48" height="48" loading="lazy" decoding="async" />
-                            }
-                            else
-                            {
-                                <span class="artist-avatar artist-avatar-placeholder" aria-hidden="true">@(artist.Name?.Length > 0 ? artist.Name[0].ToString().ToUpper() : "?")</span>
-                            }
-                            <span class="r-text">
-                                <span class="rt">@artist.Name</span>
-                                <span class="rm">
-                                    @Loc.P("search.albumCount", artist.AlbumsCount)
-                                    @if (Download.IsDone(_me, artistUrl))
-                                    {
-                                        <span class="r-etat">&middot; @Loc["queue.doneMark"]</span>
-                                    }
-                                </span>
-                            </span>
-                            <span class="expand-icon" aria-hidden="true"><NavIcon Name="chevron" /></span>
-                        </button>
-                        <button type="button" class="btn btn-secondary btn-sm artist-dl" disabled="@queued" @onclick="() => QueueArtist(artist)"
-                                aria-label='@Loc.T("search.itemAction", queued ? Loc["search.inQueue"] : Loc["search.downloadAll"], artist.Name)'>
-                            <NavIcon Name="download" /><span class="btn-label">@(queued ? Loc["search.inQueue"] : Loc["search.downloadAll"])</span>
-                        </button>
-                    </div>
-
-                    @if (isExpanded)
+                <div class="rech-rangee">
+                    @foreach (var entry in shelf)
                     {
-                        <div class="artist-albums">
-                            @if (_loadingArtistAlbums)
+                        <a class="alb rech-recent" href="@AlbumHref(entry.Id)" id="ra-@entry.Id" @key="entry.Key">
+                            <span class="alb-cov">
+                                @if (entry.Image != null)
+                                {
+                                    <img src="@entry.Image" width="230" height="230" alt="" loading="lazy" decoding="async" />
+                                }
+                            </span>
+                            <span class="alb-meta">
+                                <span class="alb-titre" title="@entry.Title">@entry.Title</span>
+                                <span class="alb-sous">@entry.Artist</span>
+                            </span>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+    }
+    else
+    {
+        <div class="rech-barre">
+            <div class="search-tabs" role="tablist" aria-label='@Loc["search.title"]'>
+                @foreach (var (tab, key) in Tabs)
+                {
+                    var on = State.Tab == tab;
+                    var count = on ? CountOf(tab) : null;
+                    <button type="button" role="tab" class="search-tab @(on ? "on" : null)" aria-selected="@(on ? "true" : "false")"
+                            @onclick="() => SetTab(tab)">
+                        <span>@Loc[key]</span>
+                        @if (count != null)
+                        {
+                            <span class="biblio-nombre">@count</span>
+                        }
+                    </button>
+                }
+            </div>
+
+            <div class="rech-outils">
+                @switch (State.Tab)
+                {
+                    case SearchTab.Albums when State.Albums is { Count: > 0 }:
+                        <button type="button" class="biblio-capsule @(State.HiResOnly ? "on" : null)" aria-pressed="@(State.HiResOnly ? "true" : "false")"
+                                @onclick="ToggleHiRes">Hi-Res</button>
+                        @if (ReleaseTypes.CanSplit(State.Albums))
+                        {
+                            <select class="sort-select" aria-label='@Loc["search.type"]' @bind="State.AlbumType" @bind:after="ViewChanged">
+                                <option value="@ReleaseFilter.All">@Loc["search.type.all"]</option>
+                                <option value="@ReleaseFilter.Albums">@Loc["search.type.albums"]</option>
+                                <option value="@ReleaseFilter.EpSingles">@Loc["search.type.epSingles"]</option>
+                            </select>
+                        }
+                        <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.AlbumSort" @bind:after="ViewChanged">
+                            <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
+                            <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
+                            <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
+                            <option value="@SearchSort.ArtistAsc">@Loc["sort.artistAsc"]</option>
+                            <option value="@SearchSort.ArtistDesc">@Loc["sort.artistDesc"]</option>
+                            <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
+                            <option value="@SearchSort.DateAsc">@Loc["sort.dateAsc"]</option>
+                            <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
+                            <option value="@SearchSort.CountDesc">@Loc["sort.tracksDesc"]</option>
+                            <option value="@SearchSort.CountAsc">@Loc["sort.tracksAsc"]</option>
+                            <option value="@SearchSort.LabelAsc">@Loc["sort.labelAsc"]</option>
+                        </select>
+                        @(SelectTools(ShownAlbums().Select(a => a.Id).ToList(), null))
+                        break;
+                    case SearchTab.Tracks when State.Tracks is { Count: > 0 }:
+                        <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.TrackSort" @bind:after="ViewChanged">
+                            <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
+                            <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
+                            <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
+                            <option value="@SearchSort.ArtistAsc">@Loc["sort.artistAsc"]</option>
+                            <option value="@SearchSort.AlbumAsc">@Loc["sort.albumAsc"]</option>
+                            <option value="@SearchSort.DurationAsc">@Loc["sort.durationAsc"]</option>
+                            <option value="@SearchSort.DurationDesc">@Loc["sort.durationDesc"]</option>
+                            <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
+                            <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
+                        </select>
+                        @(SelectTools(null, State.Tracks.Select(t => t.Id).ToList()))
+                        break;
+                    case SearchTab.Artists when State.Artists is { Count: > 0 }:
+                        <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.ArtistSort" @bind:after="ViewChanged">
+                            <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
+                            <option value="@SearchSort.TitleAsc">@Loc["sort.nameAsc"]</option>
+                            <option value="@SearchSort.TitleDesc">@Loc["sort.nameDesc"]</option>
+                            <option value="@SearchSort.CountDesc">@Loc["sort.albumsDesc"]</option>
+                            <option value="@SearchSort.CountAsc">@Loc["sort.albumsAsc"]</option>
+                        </select>
+                        break;
+                }
+            </div>
+        </div>
+
+        @if (State.Pending > 0)
+        {
+            <p class="search-status" role="status">@Loc["search.searching"]</p>
+        }
+
+        @switch (State.Tab)
+        {
+            case SearchTab.Albums:
+                @if (State.AlbumsFailed)
+                {
+                    <p class="search-status" role="status">@Loc["search.failed.albums"]</p>
+                }
+                else if (State.Albums is { } albums)
+                {
+                    var shown = ShownAlbums();
+                    @if (albums.Count == 0)
+                    {
+                        <p class="search-status" role="status">@Loc["search.noAlbums"]</p>
+                    }
+                    else if (shown.Count == 0)
+                    {
+                        <p class="search-status" role="status">@Loc["search.noMatch"]</p>
+                    }
+                    else
+                    {
+                        <div class="alb-grid">
+                            @foreach (var album in shown)
                             {
-                                <p class="search-status" role="status">@Loc["search.loadingAlbums"]</p>
-                            }
-                            else if (State.ArtistAlbums is { Count: > 0 } artistAlbums)
-                            {
-                                <div class="results-head">
-                                    <span class="results-count">@Loc.P("search.albumCount", artistAlbums.Count)</span>
-                                    <span class="results-tools">
-                                        <select class="sort-select" aria-label='@Loc["search.sort"]' @bind="State.ArtistAlbumSort">
-                                            <option value="@SearchSort.Relevance">@Loc["sort.relevance"]</option>
-                                            <option value="@SearchSort.DateAsc">@Loc["sort.dateAsc"]</option>
-                                            <option value="@SearchSort.DateDesc">@Loc["sort.dateDesc"]</option>
-                                            <option value="@SearchSort.TitleAsc">@Loc["sort.titleAsc"]</option>
-                                            <option value="@SearchSort.TitleDesc">@Loc["sort.titleDesc"]</option>
-                                            <option value="@SearchSort.QualityDesc">@Loc["sort.qualityDesc"]</option>
-                                            <option value="@SearchSort.CountDesc">@Loc["sort.tracksDesc"]</option>
-                                            <option value="@SearchSort.CountAsc">@Loc["sort.tracksAsc"]</option>
-                                            <option value="@SearchSort.LabelAsc">@Loc["sort.labelAsc"]</option>
-                                        </select>
-                                    </span>
-                                </div>
-                                <div class="alb-grid">
-                                    @foreach (var album in SearchSorter.SortAlbums(artistAlbums, State.ArtistAlbumSort))
-                                    {
-                                        @(AlbumTile(album, withArtist: false))
-                                        if (_tracksAlbumId == album.Id)
-                                        {
-                                            @(TracksPanel(album))
-                                        }
-                                    }
-                                </div>
-                            }
-                            else
-                            {
-                                <p class="search-status">@Loc["search.noAlbums"]</p>
+                                @(AlbumCard(album))
                             }
                         </div>
                     }
-                </div>
-            }
-        </div>
-    </section>
-}
+                }
+                break;
 
-@* Barre de sélection collante : la page réserve sa hauteur en bas (app.css), elle ne masque donc
-   jamais la dernière rangée. *@
-@if (TotalSelected > 0)
+            case SearchTab.Tracks:
+                @if (State.TracksFailed)
+                {
+                    <p class="search-status" role="status">@Loc["search.failed.tracks"]</p>
+                }
+                else if (State.Tracks is { Count: 0 })
+                {
+                    <p class="search-status" role="status">@Loc["search.noTracks"]</p>
+                }
+                else if (State.Tracks is { } tracks)
+                {
+                    <div class="row-list">
+                        @foreach (var track in SearchSorter.SortTracks(tracks, State.TrackSort))
+                        {
+                            @(TrackRow(track))
+                        }
+                    </div>
+                }
+                break;
+
+            case SearchTab.Artists:
+                @if (State.ArtistsFailed)
+                {
+                    <p class="search-status" role="status">@Loc["search.failed.artists"]</p>
+                }
+                else if (State.Artists is { Count: 0 })
+                {
+                    <p class="search-status" role="status">@Loc["search.noArtists"]</p>
+                }
+                else if (State.Artists is { } artists)
+                {
+                    <div class="rech-artistes liste">
+                        @foreach (var artist in SearchSorter.SortArtists(artists, State.ArtistSort))
+                        {
+                            @(ArtistLink(artist))
+                        }
+                    </div>
+                }
+                break;
+
+            default:
+                @* Tout : artistes, albums, pistes, dans l'ordre de pertinence ; une section vide
+                   n'apparaît pas, une requête en échec garde la sienne pour le dire. *@
+                @if (State.ArtistsFailed || State.Artists is { Count: > 0 })
+                {
+                    <section class="rech-section" aria-labelledby="rech-t-artistes">
+                        @(SectionHead("rech-t-artistes", Loc["search.artists"], SearchTab.Artists, State.Artists?.Count ?? 0, State.ArtistsFailed))
+                        @if (State.ArtistsFailed)
+                        {
+                            <p class="search-status" role="status">@Loc["search.failed.artists"]</p>
+                        }
+                        else
+                        {
+                            <div class="rech-artistes cartes">
+                                @foreach (var artist in State.Artists!.Take(AllArtists))
+                                {
+                                    @(ArtistLink(artist))
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+                @if (State.AlbumsFailed || State.Albums is { Count: > 0 })
+                {
+                    <section class="rech-section" aria-labelledby="rech-t-albums">
+                        @(SectionHead("rech-t-albums", Loc["search.albums"], SearchTab.Albums, State.Albums?.Count ?? 0, State.AlbumsFailed))
+                        @if (State.AlbumsFailed)
+                        {
+                            <p class="search-status" role="status">@Loc["search.failed.albums"]</p>
+                        }
+                        else
+                        {
+                            <div class="rech-rangee">
+                                @foreach (var album in State.Albums!.Take(AllAlbums))
+                                {
+                                    @(AlbumCard(album))
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+                @if (State.TracksFailed || State.Tracks is { Count: > 0 })
+                {
+                    <section class="rech-section" aria-labelledby="rech-t-pistes">
+                        @(SectionHead("rech-t-pistes", Loc["search.tracks"], SearchTab.Tracks, State.Tracks?.Count ?? 0, State.TracksFailed))
+                        @if (State.TracksFailed)
+                        {
+                            <p class="search-status" role="status">@Loc["search.failed.tracks"]</p>
+                        }
+                        else
+                        {
+                            <div class="row-list">
+                                @foreach (var track in State.Tracks!.Take(AllTracks))
+                                {
+                                    @(TrackRow(track))
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+                @if (NothingFound)
+                {
+                    <p class="search-status" role="status">@Loc.T("search.nothing", State.Searched)</p>
+                }
+                break;
+        }
+    }
+
+    @* Barre de sélection collante : la page réserve sa hauteur en bas (app.css), elle ne masque
+       donc jamais la dernière rangée. Dans la page : un album ouvert la rend inerte avec le reste. *@
+    @if (TotalSelected > 0)
+    {
+        <div class="selection-bar" role="region" aria-label='@Loc["search.selectionBar"]'>
+            <span>@Loc.P("search.selected", TotalSelected)</span>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="ClearSelection">@Loc["search.clearSelection"]</button>
+            <button type="button" class="btn btn-primary btn-sm" @onclick="DownloadSelected">@Loc["search.downloadSelection"]</button>
+        </div>
+    }
+</div>
+
+@if (_loggedIn && AlbumId != null)
 {
-    <div class="selection-bar" role="region" aria-label='@Loc["search.selectionBar"]'>
-        <span>@Loc.P("search.selected", TotalSelected)</span>
-        <button type="button" class="btn btn-secondary btn-sm" @onclick="ClearSelection">@Loc["search.clearSelection"]</button>
-        <button type="button" class="btn btn-primary btn-sm" @onclick="DownloadSelected">@Loc["search.downloadSelection"]</button>
-    </div>
+    <AlbumPanel @key="AlbumId" Kind="@LibraryEntry.AlbumKind" Id="@AlbumId" InSearch="true" Preview="@PreviewFor(AlbumId)"
+                OnClose="ClosePanel" />
 }
 
 @* @key incrémental : l'animation CSS ne se déclenche qu'à la création du nœud. Sans lui, Blazor
-   réutiliserait le même <div> pour un second toast et celui-ci apparaîtrait déjà effacé. *@
+   réutiliserait le même <div> pour un second message et celui-ci apparaîtrait déjà effacé. *@
 @if (_toast != null)
 {
-    <div class="toast-notification @(_toastIsError ? "error" : "")" role="status" @key="_toastSeq">@_toast</div>
+    <div class="toast-notification @(_toastIsError ? "error" : null)" role="status" @key="_toastSeq">
+        <span>@_toast</span>
+        @if (_toastLink)
+        {
+            <a class="lnk" href="/telechargement">@Loc["search.toast.seeQueue"]</a>
+        }
+    </div>
 }
 
 @code {
-    private bool _searching;
-    private bool _loadingArtistAlbums;
+    // « Tout » : ce que montre chaque section avant « Voir les N ». Les albums tiennent sur une
+    // rangée : le CSS masque ceux qui n'y entrent pas selon la largeur ; sur téléphone, deux
+    // artistes seulement, pour que les albums se voient sans défiler.
+    private const int AllArtists = 4;
+    private const int AllAlbums = 6;
+    private const int AllTracks = 5;
 
-    // Liste des pistes d'un album, dépliée sous sa carte : une seule à la fois, chargée à l'ouverture.
-    private string? _tracksAlbumId;
-    private QobuzAlbum? _tracksAlbum;     // fiche complète, null pendant le chargement ou en erreur
-    private bool _loadingTracks;
-    private bool _tracksError;
-    private HashSet<int> _checkedTracks = new();
-    // Pistes de l'album ouvert déjà téléchargées (DownloadService.DoneTracksOf) : relues à l'ouverture
-    // et à chaque changement de la file, pas à chaque rendu.
-    private IReadOnlySet<int> _doneTracks = NoTracks;
-    private static readonly IReadOnlySet<int> NoTracks = new HashSet<int>();
-    private int _tracksGen;               // une réponse arrivée après un autre clic est ignorée
+    // Derniers albums obtenus, à l'ouverture : une rangée au bureau, qui défile sur téléphone.
+    private const int RecentShelf = 10;
+
+    // Le message d'ajout reste assez longtemps pour toucher « Voir la file ».
+    private const int ToastMilliseconds = 5000;
+
+    private static readonly (SearchTab Tab, string Key)[] Tabs =
+    {
+        (SearchTab.All, "search.all"),
+        (SearchTab.Albums, "search.albums"),
+        (SearchTab.Tracks, "search.tracks"),
+        (SearchTab.Artists, "search.artists"),
+    };
+
+    [Parameter] public string? AlbumId { get; set; }
+
+    private ElementReference _field;
+    private string _me = "";
+    private bool _loggedIn;
+    private bool _rendered;
+
+    // Panneau d'album : ouvert depuis cette page (une entrée d'historique à refermer), carte à
+    // laquelle rendre le focus après sa fermeture.
+    private string? _openAlbum;
+    private bool _panelOpenedHere;
+    private string? _focusId;
+
+    // Défilement à poser après le prochain rendu (nouvelle recherche, autre onglet).
+    private double? _scrollTo;
+
+    // Sélection : propre à la page, sur tous les onglets, gardée d'une recherche à l'autre.
+    private bool _selecting;
     private HashSet<string> _selectedAlbums = new();
     private HashSet<int> _selectedTracks = new();
     private int TotalSelected => _selectedAlbums.Count + _selectedTracks.Count;
 
     private string? _toast;
     private bool _toastIsError;
+    private bool _toastLink;
     private int _toastSeq;
     private int _toastGen;
 
-    // La recherche de l'utilisateur connecté : conservée d'une page à l'autre, mais propre à chacun.
-    private SearchStateService State => States.For(Guard.UserId);
-
-    // Capturé une fois : OnQueueChanged arrive depuis les workers, hors du circuit.
-    private string _me = "";
+    // La recherche du compte connecté : conservée d'une page à l'autre, mais propre à chacun.
+    private SearchStateService State => States.For(_me);
 
     // Page d'accueil ("/") : c'est elle qui porte le garde de session.
     protected override void OnInitialized()
@@ -273,10 +385,11 @@
         base.OnInitialized();
         _me = Guard.UserId;
         if (!Api.IsLoggedIn) { Nav.NavigateTo("/login"); return; }
+        _loggedIn = true;
 
-        // OnQueueChanged uniquement : sans cet abonnement, ni l'état « dans la file » ni la mention
-        // « déjà téléchargé » ne se rafraîchiraient quand un élément se termine. S'abonner en plus
-        // à OnProgressChanged redessinerait cette page à chaque bloc téléchargé, pour rien.
+        // OnQueueChanged uniquement : sans cet abonnement, ni « Dans la file » ni les marques de la
+        // bibliothèque ne suivraient. S'abonner à OnProgressChanged redessinerait cette page à
+        // chaque bloc téléchargé, pour rien.
         Download.OnQueueChanged += OnQueueChanged;
         Library.Changed += OnLibraryChanged;
 
@@ -284,140 +397,348 @@
         UpdateAmbiance();
     }
 
+    // Même composant pour les résultats et l'album ouvert : la page reste en place quand le
+    // panneau s'ouvre ou se ferme. À la fermeture, le focus revient à la carte de l'album.
+    protected override void OnParametersSet()
+    {
+        if (AlbumId == _openAlbum) return;
+        if (_openAlbum != null && AlbumId == null) _focusId = "ra-" + _openAlbum;
+        else if (_openAlbum == null && AlbumId != null) _panelOpenedHere = _loggedIn && _rendered;
+        _openAlbum = AlbumId;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) _rendered = true;
+        try
+        {
+            if (_scrollTo is { } top)
+            {
+                _scrollTo = null;
+                await JS.InvokeVoidAsync("qbdlxMainScroll", top);
+            }
+            if (_focusId is { } id)
+            {
+                _focusId = null;
+                await JS.InvokeVoidAsync("qbdlxFocusId", id);
+            }
+        }
+        catch (JSDisconnectedException) { /* circuit fermé pendant le rendu */ }
+        catch (TaskCanceledException) { /* idem, côté interop */ }
+    }
+
+    // ─── Recherche ───
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await DoSearch();
+    }
+
+    private Task SearchFor(string query)
+    {
+        State.Query = query;
+        return DoSearch();
+    }
+
+    // Trois requêtes ensemble, 50 résultats chacune. Chaque réponse remplit sa section dès qu'elle
+    // arrive ; une requête en échec ne vide pas les deux autres. L'onglet affiché ne change pas.
+    private async Task DoSearch()
+    {
+        var query = State.Query.Trim();
+        if (query.Length == 0) return;
+
+        // Un lien Qobuz : un album s'ouvre, le reste part dans la file, comme depuis le champ de
+        // lien du Téléchargement. Ce n'est pas une recherche : il n'entre pas dans les récentes.
+        if (DownloadService.TryParseQobuzUrl(query, out var canonical, out var kind, out var refId))
+        {
+            OpenLink(canonical, kind, refId);
+            return;
+        }
+
+        var gen = ++State.Generation;
+        State.Searched = query;
+        State.Albums = null;
+        State.Tracks = null;
+        State.Artists = null;
+        State.AlbumsFailed = State.TracksFailed = State.ArtistsFailed = false;
+        State.Pending = 3;
+        State.ResultsScroll = 0;
+        _scrollTo = 0;
+        Users.AddRecentSearch(_me, query);
+        UpdateAmbiance();
+        StateHasChanged();
+
+        await Task.WhenAll(
+            Fetch<QobuzSearchAlbumResult>(gen, () => Api.SearchAlbumsAsync(query, 50),
+                r => State.Albums = r?.Albums?.Items ?? new(), () => State.AlbumsFailed = true),
+            Fetch<QobuzSearchTrackResult>(gen, () => Api.SearchTracksAsync(query, 50),
+                r => State.Tracks = r?.Tracks?.Items ?? new(), () => State.TracksFailed = true),
+            Fetch<QobuzSearchArtistResult>(gen, () => Api.SearchArtistsAsync(query, 50),
+                r => State.Artists = r?.Artists?.Items ?? new(), () => State.ArtistsFailed = true));
+    }
+
+    // Une réponse arrivée après une nouvelle recherche, ou après l'effacement du champ, est
+    // ignorée.
+    private async Task Fetch<T>(int gen, Func<Task<T?>> request, Action<T?> received, Action failed) where T : class
+    {
+        T? result = null;
+        var ok = true;
+        try { result = await request(); }
+        catch (Exception) { ok = false; }
+
+        if (gen != State.Generation) return;
+        if (ok) received(result); else failed();
+        State.Pending--;
+        UpdateAmbiance();
+        StateHasChanged();
+    }
+
+    private void OpenLink(string canonical, string kind, string refId)
+    {
+        if (kind == "album")
+        {
+            State.Query = "";
+            Nav.NavigateTo(AlbumHref(refId));
+            return;
+        }
+
+        var result = Download.Enqueue(_me, canonical);
+        // Le champ n'est vidé qu'en cas de succès : un lien refusé se corrige plutôt que de se
+        // retaper.
+        if (result != EnqueueResult.InvalidUrl) State.Query = "";
+        ToastFor(result);
+    }
+
+    // La croix vide le champ et ramène à l'ouverture ; une réponse encore attendue sera ignorée.
+    private async Task ClearSearch()
+    {
+        State.Query = "";
+        State.Searched = null;
+        State.Generation++;
+        State.Pending = 0;
+        State.Albums = null;
+        State.Tracks = null;
+        State.Artists = null;
+        State.AlbumsFailed = State.TracksFailed = State.ArtistsFailed = false;
+        UpdateAmbiance();
+        // La croix disparaît avec le texte : le focus revient au champ plutôt qu'au haut de la
+        // page.
+        try { await _field.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private void SetTab(SearchTab tab)
+    {
+        if (State.Tab == tab) return;
+        State.Tab = tab;
+        _scrollTo = 0;
+        UpdateAmbiance();
+    }
+
+    private void ToggleHiRes()
+    {
+        State.HiResOnly = !State.HiResOnly;
+        ViewChanged();
+    }
+
+    private void ViewChanged() => UpdateAmbiance();
+
+    private int? CountOf(SearchTab tab) => tab switch
+    {
+        SearchTab.Albums => State.Albums?.Count,
+        SearchTab.Tracks => State.Tracks?.Count,
+        SearchTab.Artists => State.Artists?.Count,
+        _ => null
+    };
+
+    private bool NothingFound =>
+        State.Pending == 0
+        && !State.AlbumsFailed && !State.TracksFailed && !State.ArtistsFailed
+        && State.Albums is { Count: 0 } && State.Tracks is { Count: 0 } && State.Artists is { Count: 0 };
+
+    // Onglet Albums : Hi-Res, puis le type s'il est proposé, puis le tri.
+    private List<QobuzAlbum> ShownAlbums()
+    {
+        IEnumerable<QobuzAlbum> albums = State.Albums ?? new();
+        if (State.HiResOnly) albums = albums.Where(a => a.MaximumBitDepth >= 24);
+        if (ReleaseTypes.CanSplit(State.Albums)) albums = ReleaseTypes.Filter(albums, State.AlbumType);
+        return SearchSorter.SortAlbums(albums, State.AlbumSort).ToList();
+    }
+
+    private List<LibraryEntry> RecentAlbums() => Library.Entries(_me)
+        .Where(e => e.Kind == LibraryEntry.AlbumKind)
+        .OrderByDescending(e => e.LastAt)
+        .Take(RecentShelf)
+        .ToList();
+
     // Mur du fond : les pochettes de ce qui est affiché. Les miniatures suffisent, le mur étant
     // flouté et estompé.
     private void UpdateAmbiance()
     {
-        IEnumerable<string?> covers =
-            State.Albums?.Select(a => (string?)a.Image?.Thumbnail)
-            ?? State.Tracks?.Select(t => (string?)t.Album?.Image?.Thumbnail)
-            ?? (State.ArtistAlbums ?? new()).Select(a => (string?)a.Image?.Thumbnail)
-                .Concat((State.Artists ?? new()).Select(a => a.Picture));
+        IEnumerable<string?> covers;
+        if (State.Searched == null)
+        {
+            covers = RecentAlbums().Select(e => e.Image);
+        }
+        else
+        {
+            var albums = (State.Albums ?? new()).Select(a => (string?)a.Image?.Thumbnail);
+            var tracks = (State.Tracks ?? new()).Select(t => (string?)t.Album?.Image?.Thumbnail);
+            var artists = (State.Artists ?? new()).Select(a => a.Picture);
+            covers = State.Tab switch
+            {
+                SearchTab.Albums => ShownAlbums().Select(a => (string?)a.Image?.Thumbnail),
+                SearchTab.Tracks => SearchSorter.SortTracks(State.Tracks ?? new(), State.TrackSort).Select(t => (string?)t.Album?.Image?.Thumbnail),
+                SearchTab.Artists => SearchSorter.SortArtists(State.Artists ?? new(), State.ArtistSort).Select(a => a.Picture),
+                _ => albums.Take(AllAlbums).Concat(tracks.Take(AllTracks)).Concat(artists.Take(AllArtists))
+            };
+        }
         Ambiance.SetCovers(this, covers);
     }
 
-    private static readonly (string Type, string Key)[] SearchTypes =
-    {
-        ("albums", "search.albums"),
-        ("tracks", "search.tracks"),
-        ("artists", "search.artists"),
-    };
+    // ─── Panneau d'album ───
 
-    // ─── Modèles de rendu ───
-    // Carte d'album : pochette nue, méta, puis la capsule C1 « choisir | télécharger ». Rien n'est
-    // posé sur l'image.
-    private RenderFragment AlbumTile(QobuzAlbum album, bool withArtist)
-    {
-        var id = album.Id;
-        var url = AlbumUrl(id);
-        var selected = _selectedAlbums.Contains(id);
-        var queued = Download.IsQueued(_me, url);
-        var owned = OwnedMark(id);
-        var title = album.Title + (album.Version != null ? $" ({album.Version})" : "");
-        var img = album.Image;
-        var open = _tracksAlbumId == id;
+    private static string AlbumHref(string id) => "/recherche/album/" + Uri.EscapeDataString(id);
 
-        return @<article class="alb @(selected ? "is-sel" : "") @(queued ? "is-file" : "") @(open ? "is-open" : "")">
-            <div class="alb-cov">
-                @if (img != null && !string.IsNullOrEmpty(img.Small))
-                {
-                    @* Dimensions fixées et carré réservé par le CSS (aspect-ratio) : la grille ne
-                       saute pas pendant le chargement. *@
-                    <img src="@img.Small" srcset="@AlbumSrcSet(img)" sizes="(max-width: 768px) 46vw, 220px"
-                         width="230" height="230" alt="" loading="lazy" decoding="async" />
-                }
-            </div>
-            <div class="alb-meta">
-                <div class="alb-titre" title="@title">@title</div>
-                @if (withArtist)
-                {
-                    <div class="alb-sous">@album.Artist?.Name</div>
-                }
-                <div class="alb-sous">@album.ReleaseDateOriginal &middot; @Loc.P("search.trackCount", album.TracksCount)</div>
-                <div class="alb-format">
-                    @(album.MaximumBitDepth)bit/@(album.MaximumSamplingRate)kHz
-                    @if (owned != null)
-                    {
-                        <span class="r-etat">&middot; @owned</span>
-                    }
-                </div>
-            </div>
-            <button type="button" class="lnk alb-pistes" aria-expanded="@(open ? "true" : "false")" aria-controls="tracks-@id"
-                    aria-label='@Loc.T("search.itemAction", Loc["search.album.tracks"], title)' @onclick="() => ToggleTracks(album)">
-                <NavIcon Name="chevron" />@Loc["search.album.tracks"]
-            </button>
-            @(Capsule(title, selected, queued, () => ToggleAlbum(id), () => QueueAlbum(album)))
-        </article>;
+    // L'album tel que la carte cliquée le connaît : l'en-tête du panneau s'affiche sans attendre.
+    private QobuzAlbum? PreviewFor(string id) =>
+        State.Albums?.FirstOrDefault(a => a.Id == id)
+        ?? State.Tracks?.Select(t => t.Album).FirstOrDefault(a => a?.Id == id);
+
+    // Croix, Échap, clic à côté. Ouvert depuis cette page : retour arrière, pour que l'historique
+    // ne garde pas l'album. Arrivé directement à son adresse : la page remplace l'adresse.
+    private async Task ClosePanel()
+    {
+        if (_panelOpenedHere)
+        {
+            _panelOpenedHere = false;
+            try { await JS.InvokeVoidAsync("history.back"); }
+            catch (JSDisconnectedException) { }
+            return;
+        }
+        Nav.NavigateTo("/", replace: true);
     }
 
-    // Pistes d'un album, sur toute la largeur de la grille, juste sous la rangée de sa carte
-    // (grid-auto-flow: dense dans app.css : les cartes suivantes de la même rangée restent en place).
-    // La liste elle-même est le composant AlbumTrackList, commun avec la Bibliothèque.
-    // À l'ouverture, seules les pistes pas encore téléchargées sont cochées : si aucune ne l'est
-    // encore, télécharger sans rien décocher revient à l'album entier. Les autres portent la mention
-    // « Déjà téléchargé », dans le libellé de la case pour être lue avec elle. Cette mention suit la
-    // file tant que la liste est ouverte ; les cases, elles, ne bougent plus après l'ouverture.
-    private RenderFragment TracksPanel(QobuzAlbum album)
-    {
-        var title = album.Title + (album.Version != null ? $" ({album.Version})" : "");
-        var items = _tracksAlbum?.Id == album.Id ? _tracksAlbum.Tracks?.Items : null;
+    // ─── Modèles de rendu ───
 
-        return @<section class="alb-tracks" id="tracks-@album.Id" aria-label='@Loc.T("search.itemAction", Loc["search.album.tracks"], title)'>
-            <div class="alb-tracks-head">
-                <span class="alb-tracks-title">@title</span>
-                <button type="button" class="lnk" @onclick="CloseTracks">@Loc["search.album.close"]</button>
+    // Tête d'une section de « Tout » : titre, et « Voir les N » qui ouvre l'onglet, même quand tout
+    // est déjà affiché : le tri et la sélection y sont.
+    private RenderFragment SectionHead(string id, string title, SearchTab tab, int count, bool failed) =>
+        @<div class="rech-section-tete">
+            <h4 id="@id" class="rech-section-titre">@title</h4>
+            @if (!failed)
+            {
+                <button type="button" class="lnk" aria-label='@Loc.T("search.itemAction", Loc.P("search.seeAll", count), title)'
+                        @onclick="() => SetTab(tab)">@Loc.P("search.seeAll", count)</button>
+            }
+        </div>;
+
+    private RenderFragment AlbumCard(QobuzAlbum album)
+    {
+        var id = album.Id;
+        return @<SearchAlbumCard @key="id" Album="album" Href="@AlbumHref(id)" ShowArtist="true"
+                                 Selecting="_selecting" Selected="_selectedAlbums.Contains(id)"
+                                 OnToggle="() => ToggleAlbum(id)" OnDownload="() => QueueAlbum(album)" />;
+    }
+
+    // Piste : vignette, titre, artiste et album, durée, puis l'état. Une piste n'a pas de panneau :
+    // déjà téléchargée, elle garde son bouton pour être retéléchargée.
+    private RenderFragment TrackRow(QobuzTrack track)
+    {
+        var id = track.Id;
+        var title = track.Title + (track.Version != null ? $" ({track.Version})" : "");
+        var selected = _selectedTracks.Contains(id);
+        var queued = Download.IsQueued(_me, TrackUrl(id));
+        var done = !queued && Download.IsTrackDone(_me, track.Album?.Id, id);
+        var meta = string.Join(" · ", new[] { track.Performer?.Name, track.Album?.Title }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        return @<div class="r rech-piste @(_selecting ? "avec-case" : null) @(selected ? "is-sel-row" : null)" @key="id">
+            @if (_selecting)
+            {
+                <button type="button" class="rech-case-btn" aria-pressed="@(selected ? "true" : "false")"
+                        aria-label='@Loc.T("search.selectItem", title)' @onclick="() => ToggleTrack(id)">
+                    <i class="rech-case">
+                        @if (selected)
+                        {
+                            <NavIcon Name="check" />
+                        }
+                    </i>
+                </button>
+            }
+            @(Cover(track.Album?.Image, 48))
+            <div class="r-text">
+                <div class="rt" title="@title">@title</div>
+                <div class="rm">@meta</div>
             </div>
-            @if (_loadingTracks)
+            <span class="rech-duree">@AlbumTrackList.Duration(track.Duration)</span>
+            <span class="rech-piste-etat">
+                @if (queued)
+                {
+                    <span class="rech-etat file"><i class="rech-point" aria-hidden="true"></i><span>@Loc["search.inQueue"]</span></span>
+                }
+                else
+                {
+                    @if (done)
+                    {
+                        <span class="biblio-etat complet"><NavIcon Name="check" /><span>@Loc["library.complete"]</span></span>
+                    }
+                    @if (!_selecting)
+                    {
+                        <button type="button" class="rech-dl" aria-label='@Loc.T("search.itemAction", Loc["search.download"], title)'
+                                title='@Loc["search.download"]' @onclick="() => QueueTrack(track)">
+                            <NavIcon Name="download" />
+                        </button>
+                    }
+                }
+            </span>
+        </div>;
+    }
+
+    // Artiste : un lien vers sa page. Carte dans « Tout » au bureau, ligne ailleurs (app.css).
+    private RenderFragment ArtistLink(QobuzArtist artist)
+    {
+        var id = artist.Id;
+        var done = Download.IsDone(_me, ArtistUrl(id));
+        return @<a class="rech-artiste" href="@($"/recherche/artiste/{id}")" id="rar-@id" @key="id">
+            @if (!string.IsNullOrEmpty(artist.Picture))
             {
-                <p class="search-status" role="status">@Loc["search.album.loadingTracks"]</p>
-            }
-            else if (_tracksError)
-            {
-                <p class="search-status" role="status">@Loc["search.album.tracksError"]</p>
-            }
-            else if (items is { Count: > 0 })
-            {
-                var checkedCount = items.Count(t => _checkedTracks.Contains(t.Id));
-                <AlbumTrackList Items="items" Checked="_checkedTracks" Done="_doneTracks"
-                                OnToggle="ToggleChecked" OnToggleAll="() => CheckAllTracks(items)" />
-                <div class="alb-tracks-foot">
-                    <button type="button" class="btn btn-primary btn-sm" disabled="@(checkedCount == 0)" @onclick="() => QueueCheckedTracks(album)">
-                        <NavIcon Name="download" /><span class="btn-label">@Loc["search.downloadSelection"]</span>
-                    </button>
-                </div>
+                <img src="@artist.Picture" alt="" class="artist-avatar" width="92" height="92" loading="lazy" decoding="async" />
             }
             else
             {
-                <p class="search-status" role="status">@Loc["search.album.noTracks"]</p>
+                <span class="artist-avatar artist-avatar-placeholder" aria-hidden="true">@(artist.Name?.Length > 0 ? artist.Name[0].ToString().ToUpper() : "?")</span>
             }
-        </section>;
+            <span class="rech-artiste-texte">
+                <span class="rt">@artist.Name</span>
+                <span class="rm">
+                    @Loc.P("search.artist.releases", artist.AlbumsCount)
+                    @if (done)
+                    {
+                        @($" · {Loc["queue.doneMark"]}")
+                    }
+                </span>
+            </span>
+            <span class="rech-artiste-chevron" aria-hidden="true"><NavIcon Name="chevron" /></span>
+        </a>;
     }
 
-    // Capsule C1 : deux moitiés de 44 px. L'état (choisi, déjà dans la file) est porté par le
-    // conteneur .alb. En ligne de liste (compact), la moitié Télécharger n'a que l'icône : son nom
-    // accessible reprend alors l'action et le titre.
-    private RenderFragment Capsule(string title, bool selected, bool queued, Action toggle, Action queue, bool compact = false)
+    // Mode sélection : il remplace le bouton de chaque carte et de chaque piste par une case. «
+    // Tout sélectionner » porte sur la liste affichée.
+    private RenderFragment SelectTools(List<string>? albumIds, List<int>? trackIds)
     {
-        var action = queued ? Loc["search.inQueue"] : Loc["search.download"];
-        return @<div class="alb-caps@(compact ? " is-compact" : "")">
-            <button type="button" class="alb-caps-sel" aria-pressed="@(selected ? "true" : "false")"
-                    aria-label='@Loc.T("search.selectItem", title)' @onclick="toggle">
-                <i>
-                    @if (selected)
-                    {
-                        <NavIcon Name="check" />
-                    }
-                </i>
-            </button>
-            <button type="button" class="alb-caps-dl" disabled="@queued" @onclick="queue"
-                    aria-label='@Loc.T("search.itemAction", action, title)'>
-                <NavIcon Name="download" />
-                @if (!compact)
-                {
-                    <span>@action</span>
-                }
-            </button>
-        </div>;
+        var all = albumIds != null
+            ? albumIds.Count > 0 && albumIds.All(_selectedAlbums.Contains)
+            : trackIds is { Count: > 0 } && trackIds.All(_selectedTracks.Contains);
+        return @<text>
+            <button type="button" class="biblio-capsule @(_selecting ? "on" : null)" aria-pressed="@(_selecting ? "true" : "false")"
+                    @onclick="ToggleSelecting">@Loc["search.select"]</button>
+            @if (_selecting)
+            {
+                <button type="button" class="biblio-capsule" @onclick="() => SelectAll(albumIds, trackIds, all)">
+                    @(all ? Loc["search.deselectAll"] : Loc["search.selectAll"])
+                </button>
+            }
+        </text>;
     }
 
     // Vignette de liste : miniature, et la taille au-dessus pour les écrans denses.
@@ -430,42 +751,26 @@
             }
         </span>;
 
-    private static string AlbumSrcSet(QobuzImage img) =>
-        string.IsNullOrEmpty(img.Large) ? $"{img.Small} 230w" : $"{img.Small} 230w, {img.Large} 600w";
-
     private static string ThumbSrcSet(QobuzImage img) =>
         string.IsNullOrEmpty(img.Small) ? $"{img.Thumbnail} 50w" : $"{img.Thumbnail} 50w, {img.Small} 230w";
 
-    // Mention d'un album d'après la bibliothèque, pour que les deux pages ne se contredisent pas :
-    // « Déjà téléchargé » s'il est complet, sinon ce qui en est obtenu (« 3 sur 12 », ou « 3 pistes »
-    // tant que son total n'est pas connu). Rien pour un album absent ou retiré de la bibliothèque.
-    private string? OwnedMark(string albumId)
-    {
-        var entry = Library.FindAlbum(_me, albumId);
-        if (entry == null) return null;
-        if (entry.IsComplete) return Loc["queue.doneMark"];
-        return entry.TrackTotal > 0
-            ? Loc.T("library.progress", entry.Obtained, entry.TrackTotal)
-            : Loc.P("search.trackCount", entry.Obtained);
-    }
+    // ─── Suivi de la file et de la bibliothèque ───
 
-    // Seule sa propre file grise ou coche les boutons : ignorer celles des autres.
+    // Seule sa propre file change les marques : ignorer celles des autres.
     private void OnQueueChanged(string? ownerId)
     {
-        if (ownerId == null || ownerId == _me) InvokeAsync(() => { RefreshDoneTracks(); StateHasChanged(); });
+        if (ownerId == null || ownerId == _me) InvokeAsync(StateHasChanged);
     }
 
-    // Les mentions « Déjà téléchargé » viennent de la bibliothèque : elles suivent ses changements.
-    private void OnLibraryChanged(string ownerId) => OnQueueChanged(ownerId);
-
-    // Sur le circuit (ouverture de la liste, ou OnQueueChanged via InvokeAsync), comme tout ce qui lit
-    // _tracksAlbum.
-    private void RefreshDoneTracks()
+    // « 3 sur 12 », « Téléchargé » et les derniers albums obtenus viennent de la bibliothèque.
+    private void OnLibraryChanged(string ownerId)
     {
-        var items = _tracksAlbum?.Tracks?.Items;
-        _doneTracks = _tracksAlbum != null && items is { Count: > 0 }
-            ? Download.DoneTracksOf(_me, _tracksAlbum.Id, items.Select(t => t.Id).ToList())
-            : NoTracks;
+        if (ownerId != _me) return;
+        InvokeAsync(() =>
+        {
+            if (State.Searched == null) UpdateAmbiance();
+            StateHasChanged();
+        });
     }
 
     public override void Dispose()
@@ -476,154 +781,16 @@
         Ambiance.Clear(this);
     }
 
-    private async Task DoSearch(string type)
-    {
-        if (string.IsNullOrWhiteSpace(State.Query)) return;
-        _searching = true;
-        CloseTracks();
-        State.LastSearchType = type;
-        State.Albums = null;
-        State.Tracks = null;
-        State.Artists = null;
-        State.ExpandedArtistId = 0;
-        State.ArtistAlbums = null;
-
-        try
-        {
-            switch (type)
-            {
-                case "albums":
-                    var albumResult = await Api.SearchAlbumsAsync(State.Query, 50);
-                    State.Albums = albumResult?.Albums?.Items ?? new();
-                    break;
-                case "tracks":
-                    var trackResult = await Api.SearchTracksAsync(State.Query, 50);
-                    State.Tracks = trackResult?.Tracks?.Items ?? new();
-                    break;
-                case "artists":
-                    var artistResult = await Api.SearchArtistsAsync(State.Query, 50);
-                    State.Artists = artistResult?.Artists?.Items ?? new();
-                    break;
-            }
-        }
-        catch
-        {
-            State.Albums = null;
-            State.Tracks = null;
-            State.Artists = null;
-        }
-        finally
-        {
-            _searching = false;
-            UpdateAmbiance();
-        }
-    }
-
-    private async Task ToggleTracks(QobuzAlbum album)
-    {
-        if (_tracksAlbumId == album.Id) { CloseTracks(); return; }
-
-        var gen = ++_tracksGen;
-        _tracksAlbumId = album.Id;
-        _tracksAlbum = null;
-        _tracksError = false;
-        _checkedTracks = new();
-        _doneTracks = NoTracks;
-        _loadingTracks = true;
-        StateHasChanged();
-
-        QobuzAlbum? full = null;
-        var failed = false;
-        try { full = await Api.GetAlbumFullAsync(album.Id); }
-        catch { failed = true; }
-
-        if (gen != _tracksGen) return;   // fermé, ou un autre album ouvert entre-temps
-        _tracksAlbum = full;
-        _tracksError = failed;
-        RefreshDoneTracks();
-        // Fixées ici seulement : une piste qui finit de se télécharger, liste ouverte, prend sa mention
-        // mais garde sa case telle quelle.
-        _checkedTracks = new(full?.Tracks?.Items.Select(t => t.Id).Where(id => !_doneTracks.Contains(id)) ?? Enumerable.Empty<int>());
-        _loadingTracks = false;
-    }
-
-    private void CloseTracks()
-    {
-        _tracksGen++;
-        _tracksAlbumId = null;
-        _tracksAlbum = null;
-        _tracksError = false;
-        _loadingTracks = false;
-        _checkedTracks = new();
-        _doneTracks = NoTracks;
-    }
-
-    private void ToggleChecked(int trackId)
-    {
-        if (!_checkedTracks.Remove(trackId)) _checkedTracks.Add(trackId);
-    }
-
-    private void CheckAllTracks(List<QobuzTrack> items)
-    {
-        if (items.All(t => _checkedTracks.Contains(t.Id))) _checkedTracks.Clear();
-        else _checkedTracks = new(items.Select(t => t.Id));
-    }
-
-    // Toutes cochées : un album ordinaire, comme le bouton Télécharger de la carte. Sinon, seules les
-    // pistes cochées partent, et un album déjà dans la file les ajoute à sa sélection.
-    private void QueueCheckedTracks(QobuzAlbum album)
-    {
-        var items = _tracksAlbum?.Id == album.Id ? _tracksAlbum.Tracks?.Items : null;
-        if (items is not { Count: > 0 }) return;
-
-        var ids = items.Where(t => _checkedTracks.Contains(t.Id)).Select(t => t.Id).ToList();
-        if (ids.Count == 0) return;
-
-        var all = ids.Count == items.Count;
-        ToastFor(Enqueue(AlbumRequest(album) with { TrackIds = all ? null : ids, TrackTotal = all ? 0 : items.Count }));
-    }
-
-    private async Task ToggleArtist(int artistId)
-    {
-        if (State.ExpandedArtistId == artistId)
-        {
-            State.ExpandedArtistId = 0;
-            State.ArtistAlbums = null;
-            UpdateAmbiance();
-            return;
-        }
-
-        State.ExpandedArtistId = artistId;
-        State.ArtistAlbums = null;
-        _loadingArtistAlbums = true;
-        StateHasChanged();
-
-        try
-        {
-            var artist = await Api.GetArtistFullAsync(artistId.ToString());
-            State.ArtistAlbums = artist.Albums?.Items ?? new();
-        }
-        catch
-        {
-            State.ArtistAlbums = new();
-        }
-        finally
-        {
-            _loadingArtistAlbums = false;
-            UpdateAmbiance();
-        }
-    }
-
     // ─── File d'attente ───
     // Méthodes synchrones : Enqueue rend la main et le worker draine en arrière-plan, on peut donc
-    // continuer à chercher. La variable d'un foreach étant capturée par itération (C# 5),
-    // `@onclick="() => QueueAlbum(album)"` désigne bien l'album de la ligne.
+    // continuer à chercher.
 
     private static string AlbumUrl(string id) => $"https://play.qobuz.com/album/{id}";
     private static string TrackUrl(int id) => $"https://play.qobuz.com/track/{id}";
     private static string ArtistUrl(int id) => $"https://play.qobuz.com/artist/{id}";
 
-    // Le nombre de pistes de l'album entier sert à la file (« 12 pistes »), qui ne le demande pas à Qobuz.
+    // Le nombre de pistes de l'album entier sert à la file (« 12 pistes »), qui ne le demande pas à
+    // Qobuz.
     private static QueueRequest AlbumRequest(QobuzAlbum a) => new(
         AlbumUrl(a.Id),
         a.Title + (a.Version != null ? $" ({a.Version})" : ""),
@@ -641,11 +808,8 @@
 
     private void QueueTrack(QobuzTrack track) => ToastFor(Enqueue(TrackRequest(track)));
 
-    private void QueueArtist(QobuzArtist artist) => ToastFor(Download.Enqueue(
-        Guard.UserId, ArtistUrl(artist.Id), artist.Name, null, artist.Picture));
-
     private EnqueueResult Enqueue(QueueRequest r) =>
-        Download.Enqueue(Guard.UserId, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal, r.AlbumTrackCount);
+        Download.Enqueue(_me, r.Url, r.Label, r.SubLabel, r.Thumbnail, r.TrackIds, r.TrackTotal, r.AlbumTrackCount);
 
     private void ToastFor(EnqueueResult result)
     {
@@ -657,30 +821,39 @@
             EnqueueResult.AlreadyQueued => (Loc["queue.alreadyQueued"], false),
             _ => (Loc["queue.invalidUrl"], true)
         };
-        ShowToast(msg, isError);
+        ShowToast(msg, isError, link: !isError);
     }
 
-    private void ShowToast(string message, bool isError = false)
+    private void ShowToast(string message, bool isError = false, bool link = false)
     {
         _toast = message;
         _toastIsError = isError;
+        _toastLink = link;
         _toastSeq++;
 
-        // Compteur de génération : un toast plus récent neutralise le Task.Delay du précédent, qui
-        // sinon effacerait le message affiché avant l'heure.
+        // Compteur de génération : un message plus récent neutralise le Task.Delay du précédent,
+        // qui sinon effacerait le message affiché avant l'heure.
         var gen = ++_toastGen;
         _ = HideToastLater(gen);
     }
 
     private async Task HideToastLater(int gen)
     {
-        await Task.Delay(1600);   // l'animation toastOut se termine à 1,5 s
+        await Task.Delay(ToastMilliseconds);   // l'animation toastOut se termine juste avant
         if (gen != _toastGen) return;
         _toast = null;
-        // L'utilisateur a pu quitter la page entre-temps : le circuit est alors fermé et il n'y a
-        // plus rien à redessiner.
+        // La page a pu être quittée entre-temps : le circuit est alors fermé et il n'y a plus rien
+        // à redessiner.
         try { await InvokeAsync(StateHasChanged); }
         catch (ObjectDisposedException) { }
+    }
+
+    // ─── Sélection ───
+
+    private void ToggleSelecting()
+    {
+        _selecting = !_selecting;
+        if (!_selecting) ClearSelection();
     }
 
     private void ToggleAlbum(string id)
@@ -693,22 +866,18 @@
         if (!_selectedTracks.Remove(id)) _selectedTracks.Add(id);
     }
 
-    private void ToggleSelectAllAlbums()
+    // Sur la liste affichée seulement : une sélection faite ailleurs (autre onglet, autre
+    // recherche) reste en place.
+    private void SelectAll(List<string>? albumIds, List<int>? trackIds, bool allSelected)
     {
-        if (State.Albums == null) return;
-        if (_selectedAlbums.Count == State.Albums.Count)
-            _selectedAlbums.Clear();
-        else
-            _selectedAlbums = new(State.Albums.Select(a => a.Id));
-    }
-
-    private void ToggleSelectAllTracks()
-    {
-        if (State.Tracks == null) return;
-        if (_selectedTracks.Count == State.Tracks.Count)
-            _selectedTracks.Clear();
-        else
-            _selectedTracks = new(State.Tracks.Select(t => t.Id));
+        if (albumIds != null)
+        {
+            if (allSelected) _selectedAlbums.ExceptWith(albumIds); else _selectedAlbums.UnionWith(albumIds);
+        }
+        if (trackIds != null)
+        {
+            if (allSelected) _selectedTracks.ExceptWith(trackIds); else _selectedTracks.UnionWith(trackIds);
+        }
     }
 
     private void ClearSelection()
@@ -719,9 +888,9 @@
 
     private void DownloadSelected()
     {
-        // Order the batch like the lists are displayed on screen rather than by the arbitrary
-        // order of the selection HashSets. Anything selected in a previous search (no longer in
-        // the visible lists) is still appended at the end, so nothing is silently dropped.
+        // Dans l'ordre des listes à l'écran plutôt que dans celui, arbitraire, des ensembles de
+        // sélection. Ce qui a été choisi lors d'une recherche précédente (absent des listes
+        // affichées) suit à la fin : rien ne se perd en route.
         var albumIds = new List<string>();
         var seenAlbums = new HashSet<string>();
 
@@ -733,9 +902,10 @@
         }
 
         if (State.Albums != null)
-            AddAlbums(SearchSorter.SortAlbums(State.Albums, State.AlbumSort).Select(a => a.Id));
-        if (State.ArtistAlbums != null)
-            AddAlbums(SearchSorter.SortAlbums(State.ArtistAlbums, State.ArtistAlbumSort).Select(a => a.Id));
+        {
+            AddAlbums(ShownAlbums().Select(a => a.Id));
+            AddAlbums(State.Albums.Select(a => a.Id));
+        }
         AddAlbums(_selectedAlbums);
 
         var trackIds = new List<int>();
@@ -745,11 +915,11 @@
         var seenTracks = trackIds.ToHashSet();
         trackIds.AddRange(_selectedTracks.Where(id => !seenTracks.Contains(id)));
 
-        // Retrouver les objets pour alimenter libellé, artiste et vignette de la file. Un identifiant
-        // sélectionné lors d'une recherche précédente n'est plus dans les listes visibles : on
+        // Retrouver les objets pour alimenter libellé, artiste et vignette de la file. Un
+        // identifiant sélectionné lors d'une recherche précédente n'est plus dans les listes : on
         // l'enfile alors sur sa seule URL, plutôt que de le perdre en route.
         var albumById = new Dictionary<string, QobuzAlbum>();
-        foreach (var a in (State.Albums ?? new()).Concat(State.ArtistAlbums ?? new()))
+        foreach (var a in State.Albums ?? new())
             albumById[a.Id] = a;
 
         var trackById = new Dictionary<int, QobuzTrack>();
@@ -758,25 +928,17 @@
 
         var requests = new List<QueueRequest>();
         foreach (var id in albumIds)
-            requests.Add(albumById.TryGetValue(id, out var a)
-                ? AlbumRequest(a)
-                : new QueueRequest(AlbumUrl(id)));
+            requests.Add(albumById.TryGetValue(id, out var a) ? AlbumRequest(a) : new QueueRequest(AlbumUrl(id)));
         foreach (var id in trackIds)
-            requests.Add(trackById.TryGetValue(id, out var t)
-                ? TrackRequest(t)
-                : new QueueRequest(TrackUrl(id)));
+            requests.Add(trackById.TryGetValue(id, out var t) ? TrackRequest(t) : new QueueRequest(TrackUrl(id)));
 
         ClearSelection();
+        _selecting = false;
 
-        var (added, requeued, duplicates, invalid) = Download.EnqueueMany(Guard.UserId, requests);
+        var (added, requeued, duplicates, invalid) = Download.EnqueueMany(_me, requests);
         var queued = added + requeued;
-        if (queued > 0) ShowToast(Loc.P("queue.added", queued));
-        else if (duplicates > 0) ShowToast(Loc["queue.alreadyQueued"]);
+        if (queued > 0) ShowToast(Loc.P("queue.added", queued), link: true);
+        else if (duplicates > 0) ShowToast(Loc["queue.alreadyQueued"], link: true);
         else if (invalid > 0) ShowToast(Loc["queue.invalidUrl"], isError: true);
-    }
-
-    private async Task OnKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter") await DoSearch(State.LastSearchType);
     }
 }

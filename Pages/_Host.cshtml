@@ -216,11 +216,21 @@
             if (el) el.scrollTop = el.scrollHeight;
         };
 
-        // Bibliothèque : focus rendu à la carte d'un album dont le panneau vient de se fermer. Rien si
-        // la carte n'est plus affichée (album retiré, filtre, tranche).
+        // Bibliothèque et Recherche : focus rendu à la carte d'un album dont le panneau vient de se
+        // fermer. Rien si la carte n'est plus affichée (album retiré, filtre, tranche).
         window.qbdlxFocusId = function (id) {
             var el = document.getElementById(id);
             if (el) el.focus();
+        };
+
+        // Recherche : défilement de la page, porté par .main-content (body ne défile pas). Lu en
+        // quittant les résultats pour la page d'un artiste, rendu au retour ; sans argument, il est
+        // seulement lu.
+        window.qbdlxMainScroll = function (top) {
+            var el = document.querySelector('.main-content');
+            if (!el) return 0;
+            if (typeof top === 'number') el.scrollTop = top;
+            return el.scrollTop;
         };
 
         // Champs de modèle des Paramètres (TemplateField.razor). Curseur en fin de champ à

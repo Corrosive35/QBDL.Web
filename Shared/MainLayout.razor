@@ -137,6 +137,7 @@ else
         else
         {
             var remaining = Download.RemainingCount(Guard.UserId);
+            var searchActive = IsSearchPath();
 
             @* Bureau : barre latérale. Sous 768px, le CSS la remplace par la barre d'onglets, et
                le bloc Session passe sous la liste des Paramètres. Libellés dans des <span> : un nœud
@@ -144,9 +145,11 @@ else
             <aside class="sidebar" aria-label='@Loc["nav.main"]'>
                 <a class="sidebar-logo" href="/">QBDL</a>
                 <nav class="sidebar-nav">
-                    <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                    @* Recherche : allumée aussi sur un album ou un artiste ouvert depuis elle, que
+                       NavLink (« / », Match All) ne reconnaîtrait pas. *@
+                    <a class="nav-link @(searchActive ? "active" : null)" href="/" aria-current="@(searchActive ? "page" : null)">
                         <NavIcon Name="search" /><span>@Loc["nav.search"]</span>
-                    </NavLink>
+                    </a>
                     <NavLink class="nav-link" href="/telechargement">
                         <NavIcon Name="download" /><span>@Loc["nav.download"]</span>
                         @if (remaining > 0)
@@ -174,10 +177,10 @@ else
 
             @* Mobile : barre d'onglets, masquée au-dessus de 768px et pendant la saisie au clavier. *@
             <nav class="tabbar" aria-label='@Loc["nav.main"]'>
-                <NavLink class="tab" href="/" Match="NavLinkMatch.All">
+                <a class="tab @(searchActive ? "active" : null)" href="/" aria-current="@(searchActive ? "page" : null)">
                     <span class="tab-icon"><NavIcon Name="search" /></span>
                     <span class="tab-label">@Loc["nav.search"]</span>
-                </NavLink>
+                </a>
                 <NavLink class="tab" href="/telechargement">
                     <span class="tab-icon">
                         <NavIcon Name="download" />
@@ -249,7 +252,22 @@ else
         // chaque bloc de 80 Ko reçu ; la mini-carte « En cours » (NowCard) le suit seule.
         Download.OnQueueChanged += OnQueueChanged;
         Ambiance.Changed += OnAmbianceChanged;
+        NavigationManager.LocationChanged += OnLocationChanged;
     }
+
+    // Pages de la Recherche : « / », l'ancienne adresse « /search », et l'album ou l'artiste ouvert
+    // depuis elle (« /recherche/… »).
+    private bool IsSearchPath()
+    {
+        var path = "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0];
+        return path == "/"
+               || path.Equals("/search", StringComparison.OrdinalIgnoreCase)
+               || path.StartsWith("/recherche/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Le lien Recherche n'est plus un NavLink : la coquille suit elle-même les changements
+    // d'adresse.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
 
     // null = changement qui concerne tout le monde (levée du blocage d'abonnement).
     private void OnQueueChanged(string? ownerId)
@@ -263,5 +281,6 @@ else
     {
         Download.OnQueueChanged -= OnQueueChanged;
         Ambiance.Changed -= OnAmbianceChanged;
+        NavigationManager.LocationChanged -= OnLocationChanged;
     }
 }

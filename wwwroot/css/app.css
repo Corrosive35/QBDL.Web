@@ -160,12 +160,6 @@ html { -webkit-tap-highlight-color: transparent; }
     outline-offset: 3px;
 }
 
-/* Dans la capsule C1 (overflow: hidden), le contour passe à l'intérieur, dans la couleur du texte. */
-.alb-caps button:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: -5px;
-}
-
 input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* Moins d'animations demandées : plus de glissements ni de fondus (le disque est déjà arrêté). */
@@ -926,25 +920,337 @@ select {
 .search-field input[type="text"]:focus,
 .search-field input[type="text"]:focus-visible { border: none; box-shadow: none; }
 
-/* Onglets texte : chacun lance la recherche de son type. */
-.search-tabs { display: flex; gap: 28px; margin: 14px 0 24px; }
+/* Onglets des résultats : texte, l'onglet affiché en pilule pleine avec son nombre de résultats. */
+.search-tabs { display: flex; gap: 4px; }
 
 .search-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     min-height: var(--t2-cible);
-    padding: 0;
+    padding: 0 16px;
     border: none;
+    border-radius: var(--t2-rayon-pilule);
     background: none;
     color: var(--t2-texte-2);
     font: 500 calc(15px * var(--t2-facteur)) var(--t2-texte-police);
+    white-space: nowrap;
     cursor: pointer;
 }
 
-.search-tab.on { font-weight: 600; color: var(--t2-texte); box-shadow: inset 0 -2px 0 var(--t2-texte); }
-.search-tab:disabled { cursor: progress; }
+.search-tab.on { font-weight: 600; background: var(--t2-action); color: var(--t2-action-texte); }
+
+@media (hover: hover) {
+    .search-tab:not(.on):hover { color: var(--t2-texte); }
+}
 
 .search-status { padding: 4px 0 18px; font-size: calc(14px * var(--t2-facteur)); color: var(--t2-texte-2); }
 
-.results { margin-bottom: 32px; }
+/* Titre de la page, pour les lecteurs d'écran : à l'écran, le champ suffit. */
+.rech-titre {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.rech-champ { max-width: none; }
+.rech-effacer { color: var(--t2-texte-2); }
+
+/* Ouverture : recherches récentes, en capsules précédées d'une horloge. */
+.rech-recentes { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.rech-recentes-ic { display: inline-flex; color: var(--t2-texte-2); }
+.rech-recentes-ic .nav-icon { width: 18px; height: 18px; }
+.rech-recente { max-width: 100%; min-width: 0; }
+.rech-recente span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Sections (« Téléchargés récemment », sections de « Tout ») : titre à gauche, lien à droite. La
+   section mesure sa largeur pour ses rangées (requêtes de conteneur plus bas). */
+.rech-section { margin-top: 36px; container-type: inline-size; }
+.rech-barre + .search-status + .rech-section,
+.rech-barre + .rech-section { margin-top: 0; }
+
+.rech-section-tete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: 18px;
+}
+
+.rech-section-titre { font: 600 var(--t2-taille-section)/1.2 var(--t2-titre); letter-spacing: -.02em; }
+
+/* Barre des résultats : onglets à gauche, outils de l'onglet à droite. */
+.rech-barre {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    margin: 18px 0 28px;
+}
+
+.rech-outils { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rech-outils .sort-select { min-height: var(--t2-cible); }
+
+/* Une rangée d'albums : derniers obtenus, ou albums de « Tout ». Autant de colonnes que la largeur
+   en laisse au bureau ; les cartes de trop sont masquées. Sur téléphone, la rangée défile. */
+.rech-rangee {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 32px 20px;
+}
+
+@media (min-width: 769px) {
+    @container (max-width: 1099px) {
+        .rech-rangee { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .rech-rangee > :nth-child(n+6) { display: none; }
+    }
+
+    @container (max-width: 899px) {
+        .rech-rangee { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .rech-rangee > :nth-child(n+5) { display: none; }
+    }
+
+    @container (max-width: 699px) {
+        .rech-rangee { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .rech-rangee > :nth-child(n+4) { display: none; }
+    }
+
+    .rech-rangee > :nth-child(n+7) { display: none; }
+}
+
+/* Carte d'un album obtenu (ouverture) : tout entière un lien vers son panneau. */
+.rech-recent { color: inherit; text-decoration: none; border-radius: var(--t2-rayon-pochette); }
+
+/* Carte d'album (SearchAlbumCard) : un lien, ou une case en mode sélection ; dessous, la qualité
+   et l'état. Ses parties sont des <span>, affichées en blocs. */
+.rech-alb-lien {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    border-radius: var(--t2-rayon-pochette);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.rech span:is(.alb-cov, .alb-meta, .alb-titre, .alb-sous) { display: block; }
+
+@media (hover: hover) {
+    :is(.rech-alb-lien, .rech-recent):hover .alb-cov {
+        box-shadow: 0 22px 40px -18px rgba(0, 0, 0, .8), 0 0 0 2px var(--t2-texte);
+    }
+}
+
+.rech-alb.is-sel .alb-cov { box-shadow: 0 22px 40px -18px rgba(0, 0, 0, .8), 0 0 0 3px var(--t2-texte); }
+
+.rech-alb-pied {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: var(--t2-cible);
+    margin-top: 8px;
+}
+
+.rech-qualite {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font: 600 var(--t2-taille-2)/1.2 var(--t2-texte-police);
+    white-space: nowrap;
+}
+
+.rech-alb-pied .biblio-etat,
+.rech-piste-etat .biblio-etat { margin-top: 0; }
+
+/* « Dans la file » : bleu clair de l'attente, et un rond vide. */
+.rech-etat {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--t2-texte-2);
+    font: 600 var(--t2-taille-2)/1.35 var(--t2-texte-police);
+    white-space: nowrap;
+}
+
+.rech-etat.file { color: var(--t2-etat-attente); }
+.rech-point { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; }
+#app.fond-marquee .rech-etat.file > span { color: var(--t2-texte); }
+
+/* Bouton rond Télécharger, 44 px. */
+.rech-dl {
+    flex: none;
+    width: var(--t2-cible);
+    height: var(--t2-cible);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--t2-action);
+    color: var(--t2-action-texte);
+    box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .6);
+    cursor: pointer;
+}
+
+.rech-dl .nav-icon { width: 20px; height: 20px; }
+
+@media (hover: hover) {
+    .rech-dl:hover { background: var(--t2-texte-2); }
+}
+
+/* Case du mode sélection : sur la pochette d'une carte, en tête de ligne d'une piste. */
+.rech-case {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: rgba(8, 9, 14, .55);
+    box-shadow: inset 0 0 0 2px var(--t2-texte);
+    color: var(--t2-action-texte);
+}
+
+.alb-cov .rech-case { position: absolute; top: 10px; left: 10px; }
+.rech-case .nav-icon { width: 16px; height: 16px; stroke-width: 3; }
+:is(.rech-alb.is-sel, .rech-case-btn[aria-pressed="true"]) .rech-case { background: var(--t2-action); box-shadow: none; }
+
+.rech-case-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--t2-cible);
+    height: var(--t2-cible);
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    background: none;
+    cursor: pointer;
+}
+
+/* Pistes : vignette | titre | durée | état ; .r, définie plus bas, en a trois. */
+.r.rech-piste { grid-template-columns: 48px minmax(0, 1fr) auto auto; }
+.r.rech-piste.avec-case { grid-template-columns: var(--t2-cible) 48px minmax(0, 1fr) auto auto; }
+.rech-duree { font-size: var(--t2-taille-2); color: var(--t2-texte-2); font-variant-numeric: tabular-nums; }
+.rech-piste-etat { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+
+/* Artistes : cartes dans « Tout » au bureau, lignes dans leur onglet et sur téléphone. */
+.rech-artistes.cartes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+
+@container (max-width: 899px) {
+    .rech-artistes.cartes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.rech-artistes.liste { display: flex; flex-direction: column; }
+
+.rech-artiste {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 24px;
+    align-items: center;
+    gap: 16px;
+    min-height: 64px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.rech-artistes.cartes .rech-artiste {
+    padding: 14px 16px 14px 14px;
+    border-radius: var(--t2-rayon-carte);
+    background: var(--t2-verre);
+    box-shadow: var(--t2-reflet);
+}
+
+.rech-artistes.cartes .artist-avatar { width: 92px; height: 92px; }
+.rech-artistes.cartes .rt { white-space: normal; overflow-wrap: anywhere; }
+
+.rech-artistes.liste .rech-artiste { padding: 8px 6px; border-bottom: 1px solid var(--t2-filet); }
+.rech-artistes.liste .rech-artiste:last-child { border-bottom: none; }
+.rech-artistes.liste .artist-avatar { width: 56px; height: 56px; }
+
+.rech-artiste-texte { display: flex; flex-direction: column; min-width: 0; }
+.rech-artiste-chevron { display: inline-flex; color: var(--t2-texte-2); }
+.rech-artiste-chevron .nav-icon { width: 20px; height: 20px; }
+
+@media (hover: hover) {
+    .rech-artistes.cartes .rech-artiste:hover { background: var(--t2-verre-fort); }
+    .rech-artistes.liste .rech-artiste:hover { background: var(--t2-survol); }
+}
+
+/* Firefox : barre de défilement de la page aux couleurs des autres, au lieu de la barre blanche
+   par défaut. Réservé à Firefox, comme pour .tpl-arbre : ailleurs, scrollbar-color ferait ignorer
+   les règles ::-webkit-scrollbar. */
+@supports (-moz-appearance: none) {
+    .main-content:has(.rech) { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
+}
+
+@media (max-width: 768px) {
+    /* Onglets sur une ligne qui défile si elle déborde, sans barre visible ; marge négative
+       compensée pour que le contour de focus ne soit pas rogné. */
+    .search-tabs {
+        flex-wrap: nowrap;
+        width: calc(100% + 10px);
+        margin: -5px;
+        padding: 5px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+
+    .search-tabs::-webkit-scrollbar { display: none; }
+    .rech-barre { margin: 14px 0 22px; }
+    .rech-outils { width: 100%; }
+    .rech-section { margin-top: 28px; }
+
+    /* Rangées d'albums : elles défilent, de bord à bord (marge de la page compensée). */
+    .rech-rangee {
+        display: flex;
+        gap: 14px;
+        margin: 0 -14px;
+        padding: 0 14px 4px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+    }
+
+    .rech-rangee::-webkit-scrollbar { display: none; }
+    .rech-rangee > * { flex: 0 0 calc(132px * var(--t2-facteur)); scroll-snap-align: start; }
+
+    /* « Tout » : deux artistes, en lignes, pour que les albums se voient sans défiler. */
+    .rech-artistes.cartes { display: flex; flex-direction: column; gap: 0; }
+    .rech-artistes.cartes > :nth-child(n+3) { display: none; }
+
+    .rech-artistes.cartes .rech-artiste {
+        padding: 8px 6px;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+        border-bottom: 1px solid var(--t2-filet);
+    }
+
+    .rech-artistes.cartes .rech-artiste:nth-child(2) { border-bottom: none; }
+    .rech-artistes.cartes .artist-avatar { width: 56px; height: 56px; }
+    .rech-artistes.cartes .rt { white-space: nowrap; }
+}
+
+/* Petits téléphones : la durée d'une piste cède la place à son état. */
+@media (max-width: 420px) {
+    .rech-duree { display: none; }
+}
 
 .results-head {
     display: flex;
@@ -993,63 +1299,7 @@ select {
 
 .alb-titre { font: 600 var(--t2-taille-titre)/1.25 var(--t2-texte-police); }
 .alb-sous { margin-top: 3px; font: 400 var(--t2-taille-2)/1.35 var(--t2-texte-police); color: var(--t2-texte-2); }
-.alb-format { margin-top: 2px; font: 600 var(--t2-taille-2)/1.35 var(--t2-texte-police); }
 .r-etat { font-weight: 500; color: var(--t2-texte-2); }
-
-/* Capsule C1 : choisir | télécharger, deux moitiés de 44 px sous la méta. */
-.alb-caps {
-    display: flex;
-    margin-top: 10px;
-    height: var(--t2-cible);
-    border-radius: var(--t2-rayon-pilule);
-    background: var(--t2-verre);
-    box-shadow: var(--t2-reflet);
-    overflow: hidden;
-}
-
-.alb-caps button {
-    flex: 1;
-    min-width: 0;
-    height: var(--t2-cible);
-    border: none;
-    background: none;
-    color: var(--t2-texte);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    font: 600 calc(13px * var(--t2-facteur)) var(--t2-texte-police);
-    cursor: pointer;
-}
-
-.alb-caps button + button { box-shadow: inset 1px 0 0 var(--t2-filet); }
-.alb-caps button:hover:not(:disabled) { background: var(--t2-survol); }
-.alb-caps .alb-caps-sel { flex: 0 0 52px; }
-.alb-caps .alb-caps-dl { font-size: var(--t2-taille-2); white-space: nowrap; }
-.alb-caps .alb-caps-dl span { overflow: hidden; text-overflow: ellipsis; }
-.alb-caps .nav-icon { width: 16px; height: 16px; flex-shrink: 0; }
-
-.alb-caps-sel i {
-    width: 18px;
-    height: 18px;
-    border-radius: 6px;
-    box-shadow: inset 0 0 0 1.5px var(--t2-texte);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.alb-caps-sel i .nav-icon { width: 12px; height: 12px; stroke-width: 3.2; }
-
-.alb.is-sel .alb-caps { background: var(--t2-action); }
-.alb.is-sel .alb-caps button { color: var(--t2-action-texte); }
-.alb.is-sel .alb-caps button:hover:not(:disabled) { background: rgba(8, 9, 14, .06); }
-.alb.is-sel .alb-caps button + button { box-shadow: inset 1px 0 0 rgba(8, 9, 14, .18); }
-.alb.is-sel .alb-caps-sel i { background: var(--t2-action-texte); box-shadow: none; color: var(--t2-action); }
-
-/* Déjà dans la file : la moitié Télécharger s'éteint. */
-.alb-caps .alb-caps-dl:disabled { color: var(--t2-texte-2); cursor: default; }
-.alb.is-sel .alb-caps .alb-caps-dl:disabled { color: rgba(8, 9, 14, .6); }
 
 /* Lignes de liste (pistes, artistes) : vignette | texte | actions. */
 .row-list { display: flex; flex-direction: column; }
@@ -1074,7 +1324,6 @@ select {
 
 .rt { font: 600 var(--t2-taille-titre)/1.25 var(--t2-texte-police); }
 .rm { margin-top: 3px; font: 400 var(--t2-taille-2)/1.35 var(--t2-texte-police); color: var(--t2-texte-2); }
-.r-format { margin-top: 2px; font: 600 var(--t2-taille-2)/1.35 var(--t2-texte-police); }
 
 .vg {
     display: block;
@@ -1087,32 +1336,7 @@ select {
 
 .vg img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-/* Capsule en bout de ligne : la moitié Télécharger n'a que l'icône. */
-.r > .alb { width: 96px; }
-.r > .alb .alb-caps { margin-top: 0; }
-.r > .alb .alb-caps .alb-caps-sel { flex: 0 0 48px; }
-
-/* Artistes : la ligne entière déplie la discographie, en grille C1. */
-.artist-block { border-bottom: 1px solid var(--t2-filet); }
-.artist-block:last-child { border-bottom: none; }
-.artist-block .artist-row { grid-template-columns: minmax(0, 1fr) auto; border-bottom: none; }
-
-.artist-toggle {
-    display: grid;
-    grid-template-columns: 48px minmax(0, 1fr) 24px;
-    column-gap: 12px;
-    align-items: center;
-    min-height: 56px;
-    padding: 0;
-    border: none;
-    border-radius: 12px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
+/* Avatar d'artiste, rond ; l'initiale quand Qobuz n'a pas de photo. */
 .artist-avatar {
     display: block;
     width: 48px;
@@ -1128,13 +1352,6 @@ select {
     background: var(--t2-verre-fort);
     font: 600 calc(18px * var(--t2-facteur)) var(--t2-titre);
 }
-
-.expand-icon { display: inline-flex; color: var(--t2-texte-2); transition: transform .2s; }
-.expand-icon .nav-icon { width: 20px; height: 20px; }
-.artist-block.expanded .expand-icon { transform: rotate(90deg); }
-.artist-dl .nav-icon { width: 16px; height: 16px; }
-
-.artist-albums { padding: 8px 6px 24px; animation: slideDown .2s ease-out; }
 
 /* Sorting. padding-right garde la place de la flèche dessinée par « select » (fond, entre 22 et 12px
    du bord droit) : un raccourci « padding: 4px 14px » la ramenait à 14px, et la flèche passait sur
@@ -1179,11 +1396,6 @@ select {
 
 @keyframes slideUp {
     from { opacity: 0; transform: translateY(16px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes slideDown {
-    from { opacity: 0; transform: translateY(-8px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
@@ -1295,39 +1507,7 @@ select {
 
 .lnk:hover { text-decoration-color: var(--t2-texte); }
 
-/* Pistes d'un album (Recherche). Le panneau occupe toute la largeur de la grille ; « dense » laisse
-   les cartes suivantes finir la rangée de la carte ouverte, et le panneau se place juste dessous.
-   Sans panneau ouvert, la grille n'a pas de trou : l'ordre des cartes ne change pas. */
-.alb-grid { grid-auto-flow: row dense; }
-
-.alb-pistes {
-    align-self: flex-start;
-    min-height: 36px;
-    margin-top: 4px;
-    font-size: var(--t2-taille-2);
-}
-.alb-pistes .nav-icon { width: 16px; height: 16px; transition: transform .2s; }
-.alb-pistes[aria-expanded="true"] .nav-icon { transform: rotate(90deg); }
-.alb.is-open .alb-cov { box-shadow: 0 22px 40px -18px rgba(0, 0, 0, .8), 0 0 0 2px var(--t2-texte); }
-
-.alb-tracks {
-    grid-column: 1 / -1;
-    min-width: 0;
-    padding: 14px 18px 16px;
-    border-radius: var(--t2-rayon-carte);
-    background: var(--t2-verre);
-    box-shadow: var(--t2-reflet);
-    animation: slideDown .2s ease-out;
-}
-
-.alb-tracks-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.alb-tracks-title {
-    min-width: 0;
-    font: 600 var(--t2-taille-titre)/1.25 var(--t2-texte-police);
-    overflow-wrap: anywhere;
-}
-
-.alb-tracks .results-head { margin-top: 6px; }
+/* Pistes d'un album à cocher (AlbumTrackList, dans le panneau d'album). */
 .alb-tracks-list { display: flex; flex-direction: column; }
 
 .alb-tracks-disc {
@@ -1354,21 +1534,14 @@ select {
     font-variant-numeric: tabular-nums;
 }
 
-.alb-tracks-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
-.alb-tracks-foot .nav-icon { width: 16px; height: 16px; }
-
 /* Téléphone (WebView de l'application comprise) : durée et qualité l'une sous l'autre, à droite,
    pour laisser au titre la place de s'afficher sur deux lignes plutôt que d'être tronqué. */
 @media (max-width: 480px) {
-    .alb-tracks { padding: 12px 12px 14px; border-radius: var(--t2-rayon-pochette); }
     .alb-track { gap: 10px; }
     .alb-track-meta { flex-direction: column; align-items: flex-end; gap: 0; }
-    .alb-tracks-foot .btn { flex: 1; justify-content: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .alb-tracks { animation: none; }
-    .alb-pistes .nav-icon { transition: none; }
     .log-toggle .nav-icon { transition: none; }
 }
 
@@ -2036,7 +2209,7 @@ select {
 #app.listes-compactes .alb-grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 22px 14px; }
 #app.listes-compactes .alb-meta { padding-top: 8px; }
 
-#app.listes-compactes .r:not(.artist-row) {
+#app.listes-compactes .r {
     grid-template-columns: 40px minmax(0, 1fr) auto;
     min-height: 52px;
     padding: 4px 6px;
@@ -2045,8 +2218,10 @@ select {
 /* La vignette reçoit sa taille en style (Search.razor, Cover) : seul !important la remplace. */
 #app.listes-compactes .r > .vg { width: 40px !important; height: 40px !important; }
 
-#app.listes-compactes .artist-toggle { grid-template-columns: 40px minmax(0, 1fr) 24px; min-height: 48px; }
-#app.listes-compactes .artist-avatar { width: 40px; height: 40px; }
+#app.listes-compactes .r.rech-piste { grid-template-columns: 40px minmax(0, 1fr) auto auto; }
+#app.listes-compactes .r.rech-piste.avec-case { grid-template-columns: var(--t2-cible) 40px minmax(0, 1fr) auto auto; }
+#app.listes-compactes .rech-artistes.liste .artist-avatar { width: 40px; height: 40px; }
+#app.listes-compactes .rech-artistes.liste .rech-artiste { min-height: 52px; padding: 4px 6px; }
 
 #app.listes-compactes .alb-track { padding: 0; }
 
@@ -3023,8 +3198,23 @@ select {
     font-size: calc(14px * var(--t2-facteur));
     font-weight: 600;
     z-index: 9999;
-    animation: toastIn 0.3s ease, toastOut 0.3s ease 1.2s forwards;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    /* Cinq secondes à l'écran (Search.razor) : le temps de toucher « Voir la file ». */
+    animation: toastIn 0.3s ease, toastOut 0.3s ease 4.6s forwards;
     box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .6);
+}
+
+/* « Voir la file » : la couleur du message, sur son fond clair. */
+.toast-notification .lnk { min-height: 32px; color: inherit; font-size: inherit; text-decoration-color: currentColor; }
+
+/* Au-dessus de la barre de sélection, jamais dessous ; sur téléphone, elle tient sur deux
+   lignes. */
+#app:has(.selection-bar) .toast-notification { bottom: 88px; }
+
+@media (max-width: 768px) {
+    #app:has(.selection-bar) .toast-notification { bottom: calc(var(--tabbar-space) + 116px); }
 }
 
 /* Une erreur ne doit pas ressembler à une confirmation : fond nuit et contour. */
@@ -3225,10 +3415,6 @@ select {
 
     .search-tabs { gap: 22px; }
 
-    /* « Tout télécharger » ne garde que l'icône ; son nom accessible reste complet. */
-    .artist-dl .btn-label { display: none; }
-    .artist-dl { padding: 6px 12px; }
-
     /* Le champ prend la ligne, « En lot » et « Télécharger » se partagent la suivante. */
     .url-field { flex-wrap: wrap; padding: 8px 8px 8px 18px; border-radius: 26px; }
     .url-field input[type="text"] { flex: 1 1 100%; min-height: var(--t2-cible); }
@@ -3236,12 +3422,6 @@ select {
     .url-field-batch { padding: 0 8px; }
 
     .qrow { --qrow-vignette: 44px; column-gap: 10px; }
-}
-
-/* Très petits écrans : la capsule d'album garde le mot « Télécharger » plutôt que l'icône. La
-   capsule compacte des pistes n'a que l'icône : elle la garde. */
-@media (max-width: 380px) {
-    .alb-caps:not(.is-compact) .alb-caps-dl .nav-icon { display: none; }
 }
 
 @media (max-width: 480px) {
@@ -3257,6 +3437,7 @@ select {
         left: 12px;
         right: 12px;
         bottom: calc(max(var(--tabbar-space), env(safe-area-inset-bottom)) + 12px);
+        justify-content: center;
         text-align: center;
     }
 
@@ -3283,8 +3464,6 @@ select {
     .btn-outline:hover:not(:disabled) { background: transparent; }
     .ic:hover:not(:disabled) { background: none; color: var(--t2-texte-2); }
     .lnk:hover { text-decoration-color: rgba(255, 255, 255, .4); }
-    .alb-caps button:hover:not(:disabled),
-    .alb.is-sel .alb-caps button:hover:not(:disabled) { background: none; }
     .nav-link:hover { background: none; color: var(--t2-texte-2); }
     .nav-link.active:hover { background: var(--t2-verre-fort); color: var(--t2-texte); }
     .now-card:hover { background: var(--t2-verre); }
@@ -3304,14 +3483,13 @@ select {
     .btn-outline:active:not(:disabled) { background: var(--t2-survol); }
     .ic:active:not(:disabled) { background: var(--t2-verre); color: var(--t2-texte); }
     .lnk:active { text-decoration-color: var(--t2-texte); }
-    .alb-caps button:active:not(:disabled) { background: var(--t2-survol); }
-    .alb.is-sel .alb-caps button:active:not(:disabled) { background: rgba(8, 9, 14, .06); }
     .tab:not(.active):active,
     .nav-link:not(.active):active { background: var(--t2-survol); color: var(--t2-texte); }
     .search-tab:active:not(:disabled),
     .lang-switch button:not(.active):active { color: var(--t2-texte); }
     .tpl-pastille:not([aria-expanded="true"]):active { background: var(--t2-verre-fort); }
-    .artist-toggle:active { background: var(--t2-survol); }
+    .rech-artiste:active { background: var(--t2-survol); }
+    .rech-dl:active { background: var(--t2-texte-2); }
     .log-toggle:active { background: var(--t2-survol); }
     .quality-btn:not(.active):active { background: var(--t2-verre-fort); }
     .now-card:active { background: var(--t2-verre-fort); }
@@ -3411,7 +3589,7 @@ select {
    font-variant-numeric à normal : sans cette règle, posée en dernier, ces éléments reprendraient
    les chiffres proportionnels de Space Grotesk et la mise en page sautillerait. */
 :is(.now-pct, .now-card-pct, .now-status, .now-mesures, .qrow-pistes, .nav-badge, .tab-badge, .section-count,
-    .results-count, .bdg, .reconnect-card, .toast-notification, .session-version, .alb-format,
-    .r-format, .alb-sous, .rm) {
+    .results-count, .bdg, .reconnect-card, .toast-notification, .session-version, .rech-qualite,
+    .rech-duree, .alb-sous, .rm) {
     font-variant-numeric: tabular-nums;
 }

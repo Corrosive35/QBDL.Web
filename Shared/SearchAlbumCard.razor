@@ -1,0 +1,130 @@
+@inherits LocalizedComponentBase
+@using System.Globalization
+@inject DownloadService Download
+@inject LibraryService Library
+@inject AppGuardService Guard
+
+@* Carte d'album de la Recherche (résultats, page d'artiste) : toute la carte ouvre le panneau de
+   l'album, à sa propre adresse. Sous la méta, la qualité puis un seul état : le bouton rond
+   Télécharger, « Dans la file », ou ce que la bibliothèque en connaît (« 3 sur 12 », « Téléchargé »),
+   qui n'ont pas de bouton : compléter ou retélécharger passe par le panneau. En mode sélection,
+   la carte coche et décoche. *@
+@{
+    var me = Guard.UserId;
+    var title = Album.Title + (Album.Version != null ? $" ({Album.Version})" : "");
+    var queued = Download.IsQueued(me, $"https://play.qobuz.com/album/{Album.Id}");
+    var entry = queued ? null : Library.FindAlbum(me, Album.Id);
+    // Qobuz l'annonce non disponible en streaming, et la vérification est active : la file le
+    // refuserait.
+    var unavailable = !queued && entry == null && !Album.Streamable && Guard.Settings.StreamableCheck;
+}
+<article class="alb rech-alb @(Selected ? "is-sel" : null)">
+    @if (Selecting)
+    {
+        <button type="button" class="rech-alb-lien" id="ra-@Album.Id" aria-pressed="@(Selected ? "true" : "false")" @onclick="OnToggle">
+            @Content(title)
+        </button>
+    }
+    else
+    {
+        <a class="rech-alb-lien" id="ra-@Album.Id" href="@Href">@Content(title)</a>
+    }
+    <div class="rech-alb-pied">
+        <span class="rech-qualite">
+            @if (Album.MaximumBitDepth >= 24)
+            {
+                <span class="biblio-hires">Hi-Res</span>
+                @if (Album.MaximumSamplingRate > 0)
+                {
+                    <span>@Khz(Album.MaximumSamplingRate)</span>
+                }
+            }
+            else if (Album.MaximumBitDepth > 0)
+            {
+                <span>@Loc["search.quality.cd"]</span>
+            }
+        </span>
+        @if (queued)
+        {
+            <span class="rech-etat file"><i class="rech-point" aria-hidden="true"></i><span>@Loc["search.inQueue"]</span></span>
+        }
+        else if (entry != null)
+        {
+            <LibraryStatus Entry="entry" />
+        }
+        else if (unavailable)
+        {
+            <span class="rech-etat">@Loc["search.notStreamable"]</span>
+        }
+        else if (!Selecting)
+        {
+            <button type="button" class="rech-dl" aria-label='@Loc.T("search.itemAction", Loc["search.download"], title)'
+                    title='@Loc["search.download"]' @onclick="OnDownload">
+                <NavIcon Name="download" />
+            </button>
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public QobuzAlbum Album { get; set; } = new();
+
+    /// <summary>Adresse du panneau de l'album (Search.razor) : celle des résultats ou de
+    /// l'artiste.</summary>
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+
+    /// <summary>Résultats : l'artiste sous le titre. Page d'artiste : inutile.</summary>
+    [Parameter] public bool ShowArtist { get; set; }
+
+    [Parameter] public bool Selecting { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback OnDownload { get; set; }
+
+    // Pochette, titre, artiste, « 2026 · 12 pistes ». Des <span> : le contenu d'un <button> doit
+    // rester du texte courant ; le CSS les affiche en blocs.
+    private RenderFragment Content(string title) =>
+        @<text>
+            <span class="alb-cov">
+                @if (!string.IsNullOrEmpty(Album.Image?.Small))
+                {
+                    @* Dimensions fixées et carré réservé par le CSS (aspect-ratio) : la grille ne
+                       saute pas pendant le chargement. *@
+                    <img src="@Album.Image.Small" srcset="@SrcSet(Album.Image)" sizes="(max-width: 768px) 46vw, 240px"
+                         width="230" height="230" alt="" loading="lazy" decoding="async" />
+                }
+                @if (Selecting)
+                {
+                    <i class="rech-case" aria-hidden="true">
+                        @if (Selected)
+                        {
+                            <NavIcon Name="check" />
+                        }
+                    </i>
+                }
+            </span>
+            <span class="alb-meta">
+                <span class="alb-titre" title="@title">@title</span>
+                @if (ShowArtist)
+                {
+                    <span class="alb-sous">@Album.Artist?.Name</span>
+                }
+                <span class="alb-sous">@YearAndTracks</span>
+            </span>
+        </text>;
+
+    private string YearAndTracks
+    {
+        get
+        {
+            var tracks = Loc.P("search.trackCount", Album.TracksCount);
+            return Album.ReleaseDateOriginal is { Length: >= 4 } date ? $"{date[..4]} · {tracks}" : tracks;
+        }
+    }
+
+    // « 96 kHz », « 44,1 kHz » : séparateur décimal de la langue du compte, espace insécable.
+    private static string Khz(double rate) => rate.ToString("0.#", CultureInfo.CurrentCulture) + "\u00A0kHz";
+
+    private static string SrcSet(QobuzImage img) =>
+        string.IsNullOrEmpty(img.Large) ? $"{img.Small} 230w" : $"{img.Small} 230w, {img.Large} 600w";
+}
