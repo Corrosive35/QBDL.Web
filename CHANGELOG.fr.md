@@ -63,7 +63,6 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Qobuz ne répond pas, ou que l'album n'y est plus proposé, le panneau s'ouvre avec ce que la
   bibliothèque connaît et un message, et le retrait reste possible. Une playlist ouvre un panneau
   simple avec « Relancer la playlist » et le retrait.
-
 - **Écran d'ouverture de la Recherche** : sans recherche en cours, la page montre les recherches
   récentes du compte (8 au plus, la dernière en tête, gardées après un redémarrage ; enregistrées au
   lancement d'une recherche, pas à la frappe ; la même recherche écrite avec une autre casse ou
@@ -85,6 +84,7 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   sorties dans la file » ou « Tout est téléchargé » ; une discographie déjà en file en un seul
   élément affiche « Discographie dans la file ». Sur téléphone, la discographie s'affiche en
   lignes.
+
 ### Changed
 - **Paramètres en rubriques** : la page Paramètres devient une liste de rubriques (Compte Qobuz,
   Qualité et dossier, Noms des fichiers, Tags, Pochettes, Options avancées, Mon compte, et
@@ -167,7 +167,6 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
     valables : passer en premier, monter, descendre, relancer, voir les pistes, retirer.
   - Le champ de lien s'ouvre avec « + Lien Qobuz », « En lot » compris ; sous 385 px (420 px avec
     une taille de texte plus grande), le bouton ne garde que son « + ».
-
 - **Résultats de la Recherche en onglets** : Tout, Albums, Pistes et Artistes, nourris par trois
   requêtes lancées ensemble (50 résultats chacune) ; changer d'onglet ne relance pas la recherche,
   et Entrée garde l'onglet affiché. Une requête en échec le dit dans sa section sans effacer les
@@ -188,9 +187,13 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
     l'artiste.
   - La liste « Pistes » dépliée sous une carte d'album et l'artiste déplié en ligne disparaissent.
   - Les messages d'ajout restent 5 secondes et proposent « Voir la file ». Le lien Recherche reste
-    allumé sur les nouvelles adresses ; dans Firefox, la barre de défilement de la page prend les
-    couleurs du thème.
+    allumé sur les nouvelles adresses.
+
 ### Fixed
+- Dans Firefox, les barres de défilement prennent les couleurs du thème sur toutes les pages et
+  dans toutes les zones qui défilent (barre latérale, journal, panneaux, listes, champs de texte
+  longs), au lieu de la barre blanche par défaut ; celles qui sont masquées exprès le restent.
+  Chrome, Safari et l'application Android ne changent pas.
 - Une requête à Qobuz restée sans réponse (délai dépassé) ne termine plus un élément « Annulé » sans
   que personne l'ait annulé : c'est un échec, « Connexion interrompue pendant le téléchargement »,
   après les essais habituels pour une piste.

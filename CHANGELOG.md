@@ -55,7 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on the disk. If Qobuz does not answer, or the album is no longer offered, the panel opens with
   what the library knows and a message, and removal stays possible. A playlist opens a simple
   panel with "Relaunch playlist" and removal.
-
 - **Search opening screen**: with nothing searched, the page shows the account's recent searches
   (8 at most, latest first, kept after a restart; saved when a search is run, not while typing; the
   same search written with other case or accents is kept once) and the albums obtained most
@@ -74,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   loaded, the others go anyway and the message says so. The button then reads "21 releases in the
   queue" or "Everything is downloaded"; a discography already queued as a single item reads
   "Discography in the queue". On phone, the discography shows as rows.
+
 ### Changed
 - **Settings in sections**: the Settings page becomes a list of sections (Qobuz account, Quality and
   folder, File names, Tags, Artwork, Advanced options, My account, and Users for administrators),
@@ -150,7 +150,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     only: move to the top, up, down, retry, show tracks, remove.
   - The link field opens with "+ Qobuz link", "Batch" included; below 385 px (420 px with a larger
     text size), the button keeps only its "+".
-
 - **Search results in tabs**: All, Albums, Tracks and Artists, from three requests run together
   (50 results each); switching tabs does not search again, and Enter keeps the tab shown. A request
   that fails says so in its own section without clearing the others; an answer that arrives after
@@ -168,8 +167,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     with their tab, sort and scroll position, and focus returns to the card or the artist.
   - The "Tracks" list unfolded under an album card and the artist unfolded inline are gone.
   - Add messages stay 5 seconds and offer "View queue". The Search link stays lit on the new
-    addresses; in Firefox, the page's scrollbar takes the colors of the theme.
+    addresses.
+
 ### Fixed
+- In Firefox, scrollbars take the theme's colors on every page and in every scrolling area
+  (sidebar, log, panels, lists, long text fields) instead of the default white bar; bars hidden on
+  purpose stay hidden. Chrome, Safari and the Android app are unchanged.
 - A request to Qobuz left unanswered (time-out) no longer ends an item as "Cancelled" when nobody
   cancelled it: it is a failure, "Connection lost during the download", after the usual retries for
   a track.

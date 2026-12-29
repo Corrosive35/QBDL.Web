@@ -1190,13 +1190,6 @@ select {
     .rech-artistes.liste .rech-artiste:hover { background: var(--t2-survol); }
 }
 
-/* Firefox : barre de défilement de la page aux couleurs des autres, au lieu de la barre blanche
-   par défaut. Réservé à Firefox, comme pour .tpl-arbre : ailleurs, scrollbar-color ferait ignorer
-   les règles ::-webkit-scrollbar. */
-@supports (-moz-appearance: none) {
-    .main-content:has(.rech) { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
-}
-
 /* Page d'un artiste : retour, en-tête (photo, nom, chiffres, actions), filtres, discographie. */
 .rech-retour {
     display: inline-flex;
@@ -2702,13 +2695,6 @@ select {
     font: 400 calc(13px * var(--t2-facteur))/1.8 var(--t2-mono);
 }
 
-/* Firefox ignore les ::-webkit-scrollbar de plus bas : sans cela, la barre horizontale de l'arbre,
-   quand il déborde, reste blanche sur le fond de console. Réservé à Firefox : ailleurs,
-   scrollbar-color ferait ignorer les règles ::-webkit-scrollbar. */
-@supports (-moz-appearance: none) {
-    .tpl-arbre { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
-}
-
 .tpl-arbre-trait { color: var(--t2-texte-2); }
 .tpl-arbre-nom { color: var(--t2-etat-termine); }
 
@@ -3091,13 +3077,6 @@ select {
     padding: 0 34px 24px;
 }
 
-/* Firefox : barre aux couleurs des autres, au lieu de la barre blanche par défaut (même règle que
-   l'arbre d'exemple des Paramètres, réservée à Firefox pour ne pas désactiver ::-webkit-scrollbar
-   dans Chromium). */
-@supports (-moz-appearance: none) {
-    .biblio-panneau-corps { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
-}
-
 .biblio-panneau-pied {
     display: flex;
     align-items: center;
@@ -3415,6 +3394,15 @@ select {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--t2-piste); }
+
+/* Firefox ignore ::-webkit-scrollbar : sans cette règle, chaque zone qui défile (page, barre
+   latérale, journal, panneaux, listes, champs de texte longs) garde la barre blanche par défaut.
+   Posée sur tous les éléments, car scrollbar-width ne s'hérite pas ; le sélecteur * n'a aucun
+   poids, et les zones dont la barre est masquée exprès (scrollbar-width: none) le restent.
+   Réservé à Firefox : ailleurs, scrollbar-color ferait ignorer les règles ::-webkit-scrollbar. */
+@supports (-moz-appearance: none) {
+    * { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
+}
 
 /* ──────────────────────────────────────────────────────────────────────────
    Responsive
