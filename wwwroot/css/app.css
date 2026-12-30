@@ -1477,7 +1477,7 @@ select {
         grid-column: 1;
         grid-row: 1;
         align-self: end;
-        margin: 0 0 4px calc(var(--rech-cov) + 13px);
+        margin: 0 0 4px calc(var(--rech-cov) + 14px);
         pointer-events: none;
     }
 
