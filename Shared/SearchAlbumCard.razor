@@ -1,5 +1,4 @@
 @inherits LocalizedComponentBase
-@using System.Globalization
 @inject DownloadService Download
 @inject LibraryService Library
 @inject AppGuardService Guard
@@ -31,17 +30,13 @@
     }
     <div class="rech-alb-pied">
         <span class="rech-qualite">
-            @if (Album.MaximumBitDepth >= 24)
+            @if (Album.MaximumBitDepth > 0)
             {
-                <span class="biblio-hires">Hi-Res</span>
-                @if (Album.MaximumSamplingRate > 0)
+                <span>@Quality</span>
+                @if (Album.MaximumBitDepth >= 24)
                 {
-                    <span>@Khz(Album.MaximumSamplingRate)</span>
+                    <span class="biblio-hires">Hi-Res</span>
                 }
-            }
-            else if (Album.MaximumBitDepth > 0)
-            {
-                <span>@Loc["search.quality.cd"]</span>
             }
         </span>
         @if (queued)
@@ -122,8 +117,11 @@
         }
     }
 
-    // « 96 kHz », « 44,1 kHz » : séparateur décimal de la langue du compte, espace insécable.
-    private static string Khz(double rate) => rate.ToString("0.#", CultureInfo.CurrentCulture) + "\u00A0kHz";
+    // « 24bit/96kHz », « 16bit/44,1kHz » : l'écriture du panneau de l'album et de sa liste de pistes
+    // (séparateur décimal de la langue du compte). Fréquence inconnue : « 24bit » seul.
+    private string Quality => Album.MaximumSamplingRate > 0
+        ? $"{Album.MaximumBitDepth}bit/{Album.MaximumSamplingRate}kHz"
+        : $"{Album.MaximumBitDepth}bit";
 
     private static string SrcSet(QobuzImage img) =>
         string.IsNullOrEmpty(img.Large) ? $"{img.Small} 230w" : $"{img.Small} 230w, {img.Large} 600w";

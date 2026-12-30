@@ -110,7 +110,6 @@
   "search.type.all": "All types",
   "search.type.albums": "Albums",
   "search.type.epSingles": "EPs and singles",
-  "search.quality.cd": "CD 16-bit",
   "search.notStreamable": "Not available for streaming",
   "search.artist.releases.one": "{0} release",
   "search.artist.releases.other": "{0} releases",

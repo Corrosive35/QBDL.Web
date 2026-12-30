@@ -1069,22 +1069,28 @@ select {
 
 .rech-alb.is-sel .alb-cov { box-shadow: 0 22px 40px -18px rgba(0, 0, 0, .8), 0 0 0 3px var(--t2-texte); }
 
-/* Pied : l'état (ou le bouton) prend d'abord sa largeur, entière ; la qualité occupe le reste. */
+/* Pied : la qualité, puis l'état (ou le bouton rond) à droite, sur une ligne de 44 px ; l'état prend
+   sa largeur entière, la qualité le reste. Conteneur nommé, mesuré en em de sa police (celle de la
+   qualité et des états) : sous 16em, la valeur la plus longue (« 24bit/176,4kHz ») et l'état le
+   plus large (« Downloaded », en anglais) ne tiennent plus côte à côte, et le pied passe sur deux
+   lignes (voir plus bas). */
 .rech-alb-pied {
+    container: rech-pied / inline-size;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 0 8px;
     min-height: var(--t2-cible);
     margin-top: 8px;
+    font-size: var(--t2-taille-2);
 }
 
 .rech-alb-pied > :not(.rech-qualite) { flex: none; }
 
-/* Qualité sur une seule ligne, de la hauteur du badge. Une partie qui n'y tient pas entière passe
-   à la ligne suivante, masquée : la fréquence s'efface d'abord, puis le badge ; rien n'est coupé
-   ni ne chevauche l'état. Le badge ne peut s'effacer que s'il n'ouvre pas la ligne : un premier
-   élément d'1 px, de toute la hauteur, la tient (les navigateurs ne comptent pas un élément de
-   largeur nulle), et la marge de -1 px garde l'alignement sur la pochette. */
+/* Qualité sur une seule ligne, de la hauteur du badge : la valeur (« 24bit/96kHz »), puis le badge
+   Hi-Res. Le badge, s'il n'y tient pas entier, passe à la ligne suivante, masquée ; la valeur, en
+   tête de ligne, reste toujours visible : elle fixe la largeur minimale de la qualité
+   (min-content). Rien n'est coupé ni ne chevauche l'état. */
 .rech-qualite {
     --rech-qualite-h: calc(11.5px * var(--t2-facteur) + 8px);
     flex: 1 1 0;
@@ -1092,23 +1098,32 @@ select {
     flex-wrap: wrap;
     align-content: flex-start;
     align-items: center;
-    min-width: 0;
+    min-width: min-content;
     height: var(--rech-qualite-h);
-    margin-left: -1px;
     overflow: hidden;
     font: 600 var(--t2-taille-2)/1.2 var(--t2-texte-police);
     line-height: var(--rech-qualite-h);
     white-space: nowrap;
 }
 
-.rech-qualite::before { content: ""; flex: none; width: 1px; height: 100%; }
 .rech-qualite > * + * { margin-left: 8px; }
 
 .rech-alb-pied .biblio-etat,
 .rech-piste-etat .biblio-etat { margin-top: 0; }
 
-/* « Non disponible en streaming » : sur deux lignes ou plus plutôt que de déborder. */
-.rech-alb-pied > .rech-etat.indispo { flex: 0 1 auto; white-space: normal; text-align: right; }
+/* « Non disponible en streaming » : sur deux lignes plutôt que de prendre la place de la valeur. */
+.rech-alb-pied > .rech-etat.indispo { flex: 0 1 auto; max-width: 7.5em; white-space: normal; text-align: right; }
+
+/* Pied étroit (téléphone, listes compactes, rangée de « Tout ») : la qualité prend toute la
+   première ligne ; dessous, une ligne de 44 px, même sans état, pour que les qualités s'alignent
+   d'une carte à l'autre : l'état à gauche, le bouton rond à droite. */
+@container rech-pied (max-width: 15.99em) {
+    .rech-qualite { flex: 1 0 100%; }
+    .rech-qualite:last-child { margin-bottom: var(--t2-cible); }
+    .rech-alb-pied > :not(.rech-qualite) { min-height: var(--t2-cible); }
+    .rech-alb-pied > .rech-etat.indispo { max-width: none; text-align: left; }
+    .rech-alb-pied > .rech-dl { margin-left: auto; }
+}
 
 /* « Dans la file » : bleu clair de l'attente, et un rond vide. */
 .rech-etat {
@@ -1437,7 +1452,8 @@ select {
 
     /* Discographie en lignes : pochette | titre, année et qualité | état. Le pied de la carte se
        fond dans la ligne (display: contents) ; la qualité se place sous la méta, sur la zone du
-       lien, sans intercepter le toucher. */
+       lien, sans intercepter le toucher. Faute de place (texte « Très grande », état « Non
+       disponible en streaming »), la valeur s'étend sous la colonne de l'état, centré plus haut. */
     .alb-grid.rech-disco { display: flex; flex-direction: column; gap: 0; }
 
     .rech-disco .rech-alb {
@@ -1467,7 +1483,6 @@ select {
 
     /* État dans la colonne du bouton rond, centré sur sa largeur, d'une ligne à l'autre. */
     .rech-disco .rech-alb-pied > :not(.rech-qualite) { grid-column: 2; grid-row: 1; justify-self: center; }
-    .rech-disco .rech-alb-pied > .rech-etat.indispo { max-width: 7.5em; }
 
     /* États en icône seule sur la ligne ; le texte reste pour les lecteurs d'écran. */
     .rech-disco :is(.biblio-etat:is(.complet, .partiel), .rech-etat.file) > span {
