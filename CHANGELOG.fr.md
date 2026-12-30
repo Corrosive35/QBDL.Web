@@ -26,6 +26,9 @@ et le projet respecte le [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   - Affichage des listes : Confortable (comme avant) ou Compact, avec marges et vignettes réduites
     dans les résultats de recherche, les pistes d'un album et la file ; sur écran tactile, les
     cibles restent à 44 px.
+  - Page Téléchargement : « Afficher le journal », cochée par défaut. Masqué, le journal disparaît
+    entièrement de la page et continue de s'enregistrer : le réafficher rend ses lignes. Un autre
+    appareil du compte ouvert sur la page suit à la prochaine mise à jour de celle-ci.
   - Pendant que la rubrique est ouverte, le mur montre les pochettes de la file du compte, et deux
     lignes de file d'exemple donnent un aperçu du résultat.
 - **Bibliothèque**, socle : chaque compte garde les albums et playlists dont il a obtenu des

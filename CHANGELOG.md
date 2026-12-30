@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     "Downloads" still fits.
   - List display: Comfortable (as before) or Compact, with smaller margins and thumbnails in search
     results, album track lists and the queue; on touch screens, targets stay at 44 px.
+  - Downloads page: "Show the log", checked by default. When hidden, the log section is left out of
+    the page entirely, and the log keeps recording: showing it again brings its lines back. Another
+    device of the account with the page open follows at the page's next update.
   - While the section is open, the wall shows the covers of the account's queue, and two example
     queue rows preview the result.
 - **Library**, groundwork: each account keeps the albums and playlists it has obtained tracks of,

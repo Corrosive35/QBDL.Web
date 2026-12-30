@@ -2916,6 +2916,14 @@ select {
     .app-segment:not(.on):hover { background: var(--t2-survol); }
 }
 
+/* Ligne d'aide sous une case : alignée sur son libellé (case de 22 px, écart de 14 px). */
+.app-case-aide {
+    max-width: 64ch;
+    margin: -6px 0 0 36px;
+    color: var(--t2-texte-2);
+    font: 400 var(--t2-taille-2)/1.45 var(--t2-texte-police);
+}
+
 /* Aperçu : lignes de file sur le fond nu, comme sur la page Téléchargement, dans un simple filet. */
 .app-apercu {
     max-width: 640px;

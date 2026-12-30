@@ -4,8 +4,9 @@
 @inject DownloadService Download
 @inject AmbianceService Ambiance
 
-@* Rubrique Apparence : fond, taille du texte et densité des listes, propres au compte. Chaque choix
-   est enregistré aussitôt et appliqué sans attendre (classes de #app dans MainLayout). Le mur du
+@* Rubrique Apparence : fond, taille du texte, densité des listes et journal de la page
+   Téléchargement, propres au compte. Chaque choix est enregistré aussitôt et appliqué sans
+   attendre (classes de #app dans MainLayout ; le journal, au prochain rendu de la page). Le mur du
    fond montre ici les pochettes de la file du compte, pour juger du fond sur de vraies couleurs ;
    les vignettes des choix sont dessinées en CSS. *@
 <p class="reglages-intro">@Loc["settings.appearance.intro"]</p>
@@ -55,6 +56,18 @@
     </div>
 </div>
 
+@* Page Téléchargement : le journal, affiché par défaut. Masqué, il continue de s'enregistrer, et ses
+   lignes reviennent quand on le réaffiche. *@
+<div class="reglages-bloc">
+    <h5 class="reglages-bloc-titre">@Loc["settings.appearance.downloadPage"]</h5>
+    <label class="setting-item">
+        <input type="checkbox" aria-describedby="apparence-journal-aide"
+               @bind:get="LogShown" @bind:set="SetLogShown" />
+        <span>@Loc["settings.appearance.showLog"]</span>
+    </label>
+    <p class="app-case-aide" id="apparence-journal-aide">@Loc["settings.appearance.showLogHelp"]</p>
+</div>
+
 @* Aperçu : deux lignes de file inventées, avec les classes de la page Téléchargement, pour que
    taille du texte, densité et fond s'y appliquent comme là-bas. *@
 <div class="reglages-bloc">
@@ -83,6 +96,7 @@
     private string Background => Appearance.BackgroundOf(Guard.Account);
     private string TextSize => Appearance.TextSizeOf(Guard.Account);
     private string Density => Appearance.DensityOf(Guard.Account);
+    private bool LogShown => Appearance.LogShown(Guard.Account);
 
     protected override void OnInitialized()
     {
@@ -98,6 +112,9 @@
         Users.Update(Guard.UserId, change);
         Ambiance.NotifyAppearanceChanged();
     }
+
+    // Rien à appliquer ici : la page Téléchargement lit le réglage à son prochain rendu.
+    private void SetLogShown(bool shown) => Users.Update(Guard.UserId, a => a.HideLog = shown ? null : true);
 
     public override void Dispose()
     {

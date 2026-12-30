@@ -373,7 +373,7 @@ QBDL.Web/
 ├── Shared/
 │   ├── AlbumPanel.razor     # Panneau d'album ouvert, commun à la Bibliothèque et à la Recherche
 │   ├── AlbumTrackList.razor # Pistes d'un album à cocher (Bibliothèque, Recherche)
-│   ├── AppearanceSection.razor # Paramètres → Apparence : fond, taille du texte, listes
+│   ├── AppearanceSection.razor # Paramètres → Apparence : fond, taille du texte, listes, journal
 │   ├── FileNamesSection.razor # Paramètres → Noms des fichiers, avec un exemple
 │   ├── LibraryStatus.razor  # État d'un album de la bibliothèque (« 3 sur 12 »…)
 │   ├── MainLayout.razor     # Barre latérale, écrans de connexion et de premier lancement

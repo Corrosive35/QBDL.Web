@@ -29,6 +29,10 @@ public static class Appearance
     public static string TextSizeOf(UserAccount? account) => Known(account?.TextSize, TextSizes, Normal);
     public static string DensityOf(UserAccount? account) => Known(account?.ListDensity, Densities, Comfortable);
 
+    /// <summary>Journal affiché sur la page Téléchargement : oui, sauf s'il a été masqué
+    /// (<see cref="UserAccount.HideLog"/>).</summary>
+    public static bool LogShown(UserAccount? account) => account?.HideLog != true;
+
     private static string Known(string? value, string[] known, string fallback) =>
         value != null && known.Contains(value) ? value : fallback;
 

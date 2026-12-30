@@ -16,9 +16,13 @@
    affichés sont rendus. *@
 @{
     var view = _view ??= Download.QueueViewFor(_me, _finishedShown, _filter);
-    // Journal replié : ni copie de ses lignes ni rendu, le compteur suffit.
+    // Journal masqué (Paramètres → Apparence) : ni section, ni lignes, ni compteur ; il se replie,
+    // même s'il était déplié quand un autre appareil du compte l'a masqué, et ne défile donc pas.
+    // Replié : ni copie de ses lignes ni rendu, le compteur suffit.
+    var logShown = Appearance.LogShown(Guard.Account);
+    if (!logShown) _logOpen = false;
     var log = _logOpen ? Download.LogSnapshot(_me) : Array.Empty<string>();
-    var logCount = _logOpen ? log.Count : Download.LogCount(_me);
+    var logCount = !logShown ? 0 : _logOpen ? log.Count : Download.LogCount(_me);
     var progress = Download.ProgressFor(_me);
     var running = view.Running;
     var counts = view.Counts;
@@ -321,43 +325,47 @@
 
 @* Journal repliable, replié à chaque ouverture de la page. Tout l'en-tête (chevron, titre,
    compteur) est le bouton ; « Effacer le journal » reste à côté, replié ou non. Replié, ses
-   lignes ne sont ni copiées ni rendues, et il ne défile pas. *@
-<section class="dl-log" aria-labelledby="log-title">
-    <div class="section-head">
-        <h4 class="section-title">
-            <button type="button" class="log-toggle" aria-expanded="@(_logOpen ? "true" : "false")"
-                    aria-controls="log-panel" @onclick="ToggleLog">
-                <NavIcon Name="chevron" />
-                <span id="log-title">@Loc["download.log"]</span>
-                @if (logCount > 0)
-                {
-                    <span class="section-count">@Loc.P("download.logLines", logCount)</span>
-                }
-            </button>
-        </h4>
-        @if (logCount > 0)
-        {
-            <span class="section-tools">
-                <button type="button" class="lnk" @onclick="() => Download.ClearLog(_me)">@Loc["queue.clearLog"]</button>
-            </span>
-        }
-    </div>
-    <div id="log-panel" hidden="@(!_logOpen)">
-        @if (_logOpen)
-        {
-            <div class="log-output" @ref="_logRef" role="log" aria-live="off">
-                @foreach (var line in log)
-                {
-                    <div>@line</div>
-                }
-                @if (log.Count == 0)
-                {
-                    <div class="log-empty">@Loc["download.logEmpty"]</div>
-                }
-            </div>
-        }
-    </div>
-</section>
+   lignes ne sont ni copiées ni rendues, et il ne défile pas. Masqué dans l'apparence du compte,
+   la section n'est pas rendue ; le journal continue de s'enregistrer. *@
+@if (logShown)
+{
+    <section class="dl-log" aria-labelledby="log-title">
+        <div class="section-head">
+            <h4 class="section-title">
+                <button type="button" class="log-toggle" aria-expanded="@(_logOpen ? "true" : "false")"
+                        aria-controls="log-panel" @onclick="ToggleLog">
+                    <NavIcon Name="chevron" />
+                    <span id="log-title">@Loc["download.log"]</span>
+                    @if (logCount > 0)
+                    {
+                        <span class="section-count">@Loc.P("download.logLines", logCount)</span>
+                    }
+                </button>
+            </h4>
+            @if (logCount > 0)
+            {
+                <span class="section-tools">
+                    <button type="button" class="lnk" @onclick="() => Download.ClearLog(_me)">@Loc["queue.clearLog"]</button>
+                </span>
+            }
+        </div>
+        <div id="log-panel" hidden="@(!_logOpen)">
+            @if (_logOpen)
+            {
+                <div class="log-output" @ref="_logRef" role="log" aria-live="off">
+                    @foreach (var line in log)
+                    {
+                        <div>@line</div>
+                    }
+                    @if (log.Count == 0)
+                    {
+                        <div class="log-empty">@Loc["download.logEmpty"]</div>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+}
 
 @* Menu d'un élément, sur téléphone : ses seules actions valables. Échap, le voile ou une action le
    ferment ; le focus revient alors à la ligne. *@
@@ -715,7 +723,7 @@
                 await JS.InvokeVoidAsync("qbdlxFocusId", rowId);
             }
 
-            // Replié : aucun appel d'interop, l'élément du journal n'existe pas.
+            // Replié ou masqué : aucun appel d'interop, l'élément du journal n'existe pas.
             if (!_logOpen) return;
             var count = Download.LogCount(_me);
             if (count == _lastLogCount) return;

@@ -28,6 +28,11 @@ public class UserAccount
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public string? ListDensity { get; set; }
 
+    // Journal de la page Téléchargement masqué (true). Absente = affiché : la propriété n'est écrite
+    // que lorsqu'il est masqué. Il continue de s'enregistrer.
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public bool? HideLog { get; set; }
+
     // Dernières recherches lancées, la plus récente en tête (UserStore.AddRecentSearch). Absentes de
     // users.json tant qu'aucune recherche n'a été lancée ; une version antérieure les ignore.
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]

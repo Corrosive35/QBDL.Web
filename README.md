@@ -351,7 +351,7 @@ QBDL.Web/
 ├── Shared/
 │   ├── AlbumPanel.razor     # Open album panel, shared by Library and Search
 │   ├── AlbumTrackList.razor # Album tracks with check boxes (Library, Search)
-│   ├── AppearanceSection.razor # Settings → Appearance: background, text size, lists
+│   ├── AppearanceSection.razor # Settings → Appearance: background, text size, lists, log
 │   ├── FileNamesSection.razor # Settings → File names, with a live example
 │   ├── LibraryStatus.razor  # Library album state ("3 of 12", …)
 │   ├── MainLayout.razor     # Sidebar, sign-in and first-run screens
